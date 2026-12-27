@@ -79,6 +79,7 @@ export function getPaymentOccurrencesForMonth(
       occurrences.push({
         payment,
         date: new Date(year, month, actualDay),
+        amount: payment.amount,
       });
     }
   });
@@ -140,14 +141,14 @@ export function calculateMonthlyTotal(
   month: number
 ): number {
   const occurrences = getPaymentOccurrencesForMonth(payments, year, month);
-  return occurrences.reduce((sum, occurrence) => sum + occurrence.payment.amount, 0);
+  return occurrences.reduce((sum, occurrence) => sum + occurrence.amount, 0);
 }
 
 /**
  * Calculate total amount due for a specific day
  */
 export function calculateDailyTotal(occurrences: PaymentOccurrence[]): number {
-  return occurrences.reduce((sum, occurrence) => sum + occurrence.payment.amount, 0);
+  return occurrences.reduce((sum, occurrence) => sum + occurrence.amount, 0);
 }
 
 /**

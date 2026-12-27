@@ -130,7 +130,7 @@ export const AgendaScreen: React.FC = () => {
     return occurrences.reduce((sum, occurrence) => {
       const statusKey = `${occurrence.payment.id}-${toDateKey(occurrence.date)}`;
       const status = paymentStatuses.get(statusKey) || 'pending';
-      return status === 'pending' ? sum + occurrence.payment.amount : sum;
+      return status === 'pending' ? sum + occurrence.amount : sum;
     }, 0);
   })();
 

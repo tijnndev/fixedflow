@@ -24,5 +24,6 @@ export interface RecurringPayment {
 export interface PaymentOccurrence {
   payment: RecurringPayment;
   date: Date;
+  amount: number;
   status?: PaymentStatus; // Runtime status for this occurrence
 }
