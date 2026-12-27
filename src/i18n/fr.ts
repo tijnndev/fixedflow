@@ -75,6 +75,7 @@ export const fr = {
     quarterly: 'Trimestriel',
     yearly: 'Annuel',
     installments: '3 Mois',
+    variable: 'Variable',
     dueDay: 'Jour d\'échéance (1-31)',
     dueDayPlaceholder: '1',
     startDate: 'Date de début',
@@ -84,6 +85,49 @@ export const fr = {
     required: '*',
     save: 'Enregistrer',
     cancel: 'Annuler',
+  },
+
+  // Variable Payments
+  variable: {
+    usualPrice: 'Prix habituel',
+    usualPriceHelper: 'Utilisé seulement jusqu\'à l\'ajout d\'un achat',
+    unit: 'Unité',
+    unitPlaceholder: 'ex. L ou gélules',
+    unitSuggestions: ['L', 'kg', 'gélules', 'pièces'],
+    dailyUse: 'Consommation par jour',
+    useKnown: 'Je la connais',
+    useLearned: 'La déduire de mes achats',
+    useLearnedHelper: 'Prévision à partir de 2 achats. Vous pouvez aussi en ajouter d\'anciens.',
+    usePerDay: 'Quantité par jour',
+    packSize: 'Contenu par emballage',
+    stockNow: 'Combien vous en reste-t-il maintenant ?',
+    stockNowHelper: 'Laissez vide si vous n\'en avez pas ou si vous allez ajouter votre dernier achat',
+    leadDays: 'Acheter combien de jours avant la fin ?',
+    trackKm: 'Suivre aussi les km',
+    addPurchase: '+ Achat',
+    addPurchaseTitle: 'Ajouter un Achat',
+    editPurchaseTitle: 'Modifier l\'Achat',
+    date: 'Date',
+    quantity: 'Quantité',
+    odometer: 'Kilométrage (km)',
+    history: 'Achats précédents',
+    correctStock: 'Corriger le stock',
+    stockTitle: 'Corriger le Stock',
+    stockRemaining: 'Combien vous en reste-t-il ?',
+    perDay: '{quantity} {unit} par jour',
+    aboutPerDay: 'Environ {quantity} {unit} par jour',
+    daysLeft: 'Encore {days} jours',
+    oneDayLeft: 'Encore 1 jour',
+    usedUp: 'Probablement épuisé',
+    buyAround: 'à acheter vers le {date}',
+    buyNow: 'à racheter maintenant',
+    needTwoPurchases: 'Ajoutez 2 achats pour obtenir une prévision',
+    needOnePurchase: 'Ajoutez encore 1 achat pour obtenir une prévision',
+    needStock: 'Ajoutez un achat ou votre stock pour obtenir une prévision',
+    purchase: 'Achat',
+    predicted: 'Prévu',
+    per100Km: '{quantity} {unit}/100 km',
+    perKm: '{amount}/km',
   },
 
   // Default Categories
@@ -103,6 +147,14 @@ export const fr = {
     amountInvalid: 'Veuillez entrer un montant valide',
     dueDayInvalid: 'Le jour d\'échéance doit être entre 1 et 31',
     categoryRequired: 'Veuillez entrer un nom de catégorie',
+    unitRequired: 'Veuillez saisir une unité',
+    usePerDayInvalid: 'Veuillez saisir votre consommation par jour',
+    packSizeInvalid: 'Veuillez saisir une taille d\'emballage valide',
+    leadDaysInvalid: 'Veuillez saisir un nombre entier de jours',
+    stockInvalid: 'Veuillez saisir la quantité restante',
+    quantityInvalid: 'Veuillez saisir une quantité valide',
+    dateInvalid: 'Veuillez saisir une date au format AAAA-MM-JJ, au plus tard aujourd\'hui',
+    odometerInvalid: 'Le kilométrage doit être supérieur à celui des achats précédents et inférieur à celui des suivants',
   },
 
   // Error Messages
@@ -113,6 +165,8 @@ export const fr = {
     deletePayment: 'Échec de la suppression du paiement',
     loadSettings: 'Échec du chargement des paramètres',
     saveSettings: 'Échec de l\'enregistrement des paramètres',
+    savePurchase: 'Échec de l\'enregistrement de l\'achat',
+    deletePurchase: 'Échec de la suppression de l\'achat',
   },
 
   // Alerts
@@ -121,6 +175,8 @@ export const fr = {
     deletePaymentMessage: 'Êtes-vous sûr de vouloir supprimer',
     deleteCategoryTitle: 'Supprimer la Catégorie',
     deleteCategoryMessage: 'Êtes-vous sûr de vouloir supprimer cette catégorie?',
+    deletePurchaseTitle: 'Supprimer l\'Achat',
+    deletePurchaseMessage: 'Êtes-vous sûr de vouloir supprimer cet achat ?',
   },
 
   // Payment Status
@@ -134,6 +190,14 @@ export const fr = {
     markedPaid: 'Paiement marqué comme payé',
     markedSkipped: 'Paiement marqué comme ignoré',
     markedPending: 'Paiement marqué comme en attente',
+  },
+
+  // Notifications
+  notification: {
+    title: 'Rappel de paiement',
+    dueTomorrow: '{name} est à payer demain ({date})',
+    buyTomorrow: 'À racheter demain : {name} (~{amount})',
+    probablyTomorrow: 'Probablement nécessaire demain : {name} (~{amount})',
   },
 
   // Days of week

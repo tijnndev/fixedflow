@@ -3,19 +3,27 @@ import {
   View,
   Text,
   TextInput,
-  StyleSheet,
   TouchableOpacity,
   Modal,
   ScrollView,
   Alert,
   Platform,
   Keyboard,
+  Switch,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { RecurringPayment, Frequency } from '../types/payment';
-import { useTheme, ThemeColors } from '../theme/ThemeContext';
+import { RecurringPayment, Frequency, VariableSettings } from '../types/payment';
+import { useTheme } from '../theme/ThemeContext';
 import { useI18n } from '../i18n';
 import { categoriesService } from '../services/categories';
+import { toDateKey } from '../utils/dates';
+import { parseDecimal } from '../utils/input';
+import { FormField } from './FormField';
+import { getFormStyles } from './formStyles';
+
+// Supplements are usually ordered in advance, while fuel is bought on the day itself
+const DEFAULT_LEAD_DAYS_KNOWN_USE = '7';
+const DEFAULT_LEAD_DAYS_LEARNED_USE = '0';
 
 interface PaymentFormModalProps {
   visible: boolean;
@@ -30,10 +38,10 @@ export const PaymentFormModal: React.FC<PaymentFormModalProps> = ({
   onClose,
   onSave,
 }) => {
-  const { colors, isDark } = useTheme();
+  const { colors } = useTheme();
   const { t } = useI18n();
   const insets = useSafeAreaInsets();
-  const styles = getStyles(colors, isDark);
+  const styles = getFormStyles(colors);
   const scrollViewRef = useRef<ScrollView>(null);
   const [keyboardVisible, setKeyboardVisible] = useState(false);
   const inputPositions = useRef<Record<string, number>>({});
@@ -79,6 +87,19 @@ export const PaymentFormModal: React.FC<PaymentFormModalProps> = ({
     payment?.startDate || new Date().toISOString().split('T')[0]
   );
 
+  // Settings of a variable payment
+  const [unit, setUnit] = useState('');
+  const [isUseKnown, setIsUseKnown] = useState(true);
+  const [usePerDay, setUsePerDay] = useState('');
+  const [packSize, setPackSize] = useState('');
+  const [stockNow, setStockNow] = useState('');
+  const [leadDays, setLeadDays] = useState(DEFAULT_LEAD_DAYS_KNOWN_USE);
+  const [trackKm, setTrackKm] = useState(false);
+
+  const isVariable = frequency === 'variable';
+  // Once the stock is tracked, it's corrected from the list instead
+  const asksForStock = isUseKnown && !payment?.variable?.usePerDay;
+
   useEffect(() => {
     const loadCategories = async () => {
       const allCategories = await categoriesService.getAllCategories();
@@ -106,7 +127,50 @@ export const PaymentFormModal: React.FC<PaymentFormModalProps> = ({
       setCategory('');
       setStartDate(new Date().toISOString().split('T')[0]);
     }
+
+    const variable = payment?.variable;
+    const isKnown = variable ? variable.usePerDay !== undefined : true;
+    setUnit(variable?.unit ?? '');
+    setIsUseKnown(isKnown);
+    setUsePerDay(variable?.usePerDay?.toString() ?? '');
+    setPackSize(variable?.packSize?.toString() ?? '');
+    setStockNow('');
+    setLeadDays(variable?.leadDays.toString() ?? DEFAULT_LEAD_DAYS_KNOWN_USE);
+    setTrackKm(variable?.trackKm ?? false);
   }, [payment, visible]);
+
+  const handleUseKnownChange = (isKnown: boolean) => {
+    if (isKnown === isUseKnown) return;
+    setIsUseKnown(isKnown);
+    setLeadDays(isKnown ? DEFAULT_LEAD_DAYS_KNOWN_USE : DEFAULT_LEAD_DAYS_LEARNED_USE);
+  };
+
+  /** The settings of a variable payment, or the message of what's invalid */
+  const getVariableSettings = (): VariableSettings | string => {
+    if (!unit.trim()) return t.validation.unitRequired;
+    if (!/^\d+$/.test(leadDays.trim())) return t.validation.leadDaysInvalid;
+
+    const settings = { unit: unit.trim(), leadDays: parseInt(leadDays, 10) };
+    if (!isUseKnown) {
+      return { ...settings, trackKm };
+    }
+
+    const usePerDayNum = parseDecimal(usePerDay);
+    if (!(usePerDayNum > 0)) return t.validation.usePerDayInvalid;
+    const packSizeNum = parseDecimal(packSize);
+    if (!(packSizeNum > 0)) return t.validation.packSizeInvalid;
+
+    const known = { ...settings, usePerDay: usePerDayNum, packSize: packSizeNum };
+    if (!asksForStock || !stockNow.trim()) return known;
+
+    const remaining = parseDecimal(stockNow);
+    if (isNaN(remaining)) return t.validation.stockInvalid;
+    const now = new Date();
+    return {
+      ...known,
+      stockCount: { date: toDateKey(now), remaining, countedAt: now.toISOString() },
+    };
+  };
 
   const handleSave = () => {
     // Validation
@@ -123,6 +187,24 @@ export const PaymentFormModal: React.FC<PaymentFormModalProps> = ({
       return;
     }
 
+    if (isVariable) {
+      const variable = getVariableSettings();
+      if (typeof variable === 'string') {
+        Alert.alert(t.validation.errorTitle, variable);
+        return;
+      }
+      onSave({
+        name: name.trim(),
+        amount: amountNum,
+        frequency,
+        dueDay: 1,
+        category: category.trim() || undefined,
+        startDate,
+        variable,
+      });
+      return;
+    }
+
     const dueDayNum = parseInt(dueDay, 10);
     if (isNaN(dueDayNum) || dueDayNum < 1 || dueDayNum > 31) {
       Alert.alert(t.validation.errorTitle, t.validation.dueDayInvalid);
@@ -136,8 +218,107 @@ export const PaymentFormModal: React.FC<PaymentFormModalProps> = ({
       dueDay: dueDayNum,
       category: category.trim() || undefined,
       startDate,
+      variable: undefined,
     });
   };
+
+  const renderChoice = (label: string, isActive: boolean, onPress: () => void) => (
+    <TouchableOpacity
+      key={label}
+      style={[styles.categoryButton, isActive && styles.categoryButtonActive]}
+      onPress={onPress}
+    >
+      <Text style={[styles.categoryButtonText, isActive && styles.categoryButtonTextActive]}>
+        {label}
+      </Text>
+    </TouchableOpacity>
+  );
+
+  const renderVariableFields = () => (
+    <>
+      <View style={styles.formGroup} onLayout={(e) => handleFieldLayout('unit', e.nativeEvent.layout.y)}>
+        <Text style={styles.label}>{t.variable.unit} {t.form.required}</Text>
+        <TextInput
+          style={styles.input}
+          value={unit}
+          onChangeText={setUnit}
+          onFocus={() => scrollToField('unit')}
+          placeholder={t.variable.unitPlaceholder}
+          placeholderTextColor={colors.textSecondary}
+          autoCapitalize="none"
+          accessibilityLabel={t.variable.unit}
+        />
+        <View style={[styles.categoryButtons, styles.suggestions]}>
+          {t.variable.unitSuggestions.map((suggestion) =>
+            renderChoice(suggestion, unit === suggestion, () => setUnit(suggestion))
+          )}
+        </View>
+      </View>
+
+      <View style={styles.formGroup}>
+        <Text style={styles.label}>{t.variable.dailyUse} {t.form.required}</Text>
+        <View style={styles.categoryButtons}>
+          {renderChoice(t.variable.useKnown, isUseKnown, () => handleUseKnownChange(true))}
+          {renderChoice(t.variable.useLearned, !isUseKnown, () => handleUseKnownChange(false))}
+        </View>
+        {!isUseKnown && <Text style={styles.helperText}>{t.variable.useLearnedHelper}</Text>}
+      </View>
+
+      {isUseKnown && (
+        <>
+          <FormField
+            label={`${t.variable.usePerDay} ${t.form.required}`}
+            value={usePerDay}
+            onChangeText={setUsePerDay}
+            keyboardType="decimal-pad"
+            onFocus={() => scrollToField('usePerDay')}
+            onPosition={(y) => handleFieldLayout('usePerDay', y)}
+          />
+          <FormField
+            label={`${t.variable.packSize} ${t.form.required}`}
+            value={packSize}
+            onChangeText={setPackSize}
+            keyboardType="decimal-pad"
+            onFocus={() => scrollToField('packSize')}
+            onPosition={(y) => handleFieldLayout('packSize', y)}
+          />
+        </>
+      )}
+
+      {asksForStock && (
+        <FormField
+          label={t.variable.stockNow}
+          value={stockNow}
+          onChangeText={setStockNow}
+          keyboardType="decimal-pad"
+          helper={t.variable.stockNowHelper}
+          onFocus={() => scrollToField('stockNow')}
+          onPosition={(y) => handleFieldLayout('stockNow', y)}
+        />
+      )}
+
+      {!isUseKnown && (
+        <View style={[styles.formGroup, styles.switchRow]}>
+          <Text style={styles.switchLabel}>{t.variable.trackKm}</Text>
+          <Switch
+            value={trackKm}
+            onValueChange={setTrackKm}
+            trackColor={{ false: colors.borderStrong, true: colors.primary }}
+            accessibilityLabel={t.variable.trackKm}
+          />
+        </View>
+      )}
+
+      <FormField
+        label={`${t.variable.leadDays} ${t.form.required}`}
+        value={leadDays}
+        onChangeText={setLeadDays}
+        keyboardType="number-pad"
+        onFocus={() => scrollToField('leadDays')}
+        onPosition={(y) => handleFieldLayout('leadDays', y)}
+      />
+    </>
+  );
 
   return (
     <Modal
@@ -177,7 +358,9 @@ export const PaymentFormModal: React.FC<PaymentFormModalProps> = ({
             </View>
 
             <View style={styles.formGroup} onLayout={(e) => handleFieldLayout('amount', e.nativeEvent.layout.y)}>
-              <Text style={styles.label}>{t.form.amount} {t.form.required}</Text>
+              <Text style={styles.label}>
+                {isVariable ? t.variable.usualPrice : t.form.amount} {t.form.required}
+              </Text>
               <TextInput
                 style={styles.input}
                 value={amount}
@@ -187,12 +370,13 @@ export const PaymentFormModal: React.FC<PaymentFormModalProps> = ({
                 keyboardType="decimal-pad"
                 placeholderTextColor={colors.textSecondary}
               />
+              {isVariable && <Text style={styles.helperText}>{t.variable.usualPriceHelper}</Text>}
             </View>
 
             <View style={styles.formGroup}>
               <Text style={styles.label}>{t.form.frequency} {t.form.required}</Text>
               <View style={styles.frequencyButtons}>
-                {(['monthly', 'quarterly', 'yearly', 'installments'] as Frequency[]).map((freq) => (
+                {(['monthly', 'quarterly', 'yearly', 'installments', 'variable'] as Frequency[]).map((freq) => (
                   <TouchableOpacity
                     key={freq}
                     style={[
@@ -213,40 +397,46 @@ export const PaymentFormModal: React.FC<PaymentFormModalProps> = ({
                         ? t.form.quarterly 
                         : freq === 'yearly'
                         ? t.form.yearly
-                        : t.form.installments}
+                        : freq === 'installments'
+                        ? t.form.installments
+                        : t.form.variable}
                     </Text>
                   </TouchableOpacity>
                 ))}
               </View>
             </View>
 
-            <View style={styles.formGroup} onLayout={(e) => handleFieldLayout('dueDay', e.nativeEvent.layout.y)}>
-              <Text style={styles.label}>{t.form.dueDay} {t.form.required}</Text>
-              <TextInput
-                style={styles.input}
-                value={dueDay}
-                onChangeText={setDueDay}
-                onFocus={() => scrollToField('dueDay')}
-                placeholder={t.form.dueDayPlaceholder}
-                keyboardType="number-pad"
-                placeholderTextColor={colors.textSecondary}
-              />
-            </View>
+            {isVariable ? renderVariableFields() : (
+              <>
+                <View style={styles.formGroup} onLayout={(e) => handleFieldLayout('dueDay', e.nativeEvent.layout.y)}>
+                  <Text style={styles.label}>{t.form.dueDay} {t.form.required}</Text>
+                  <TextInput
+                    style={styles.input}
+                    value={dueDay}
+                    onChangeText={setDueDay}
+                    onFocus={() => scrollToField('dueDay')}
+                    placeholder={t.form.dueDayPlaceholder}
+                    keyboardType="number-pad"
+                    placeholderTextColor={colors.textSecondary}
+                  />
+                </View>
 
-            <View style={styles.formGroup} onLayout={(e) => handleFieldLayout('startDate', e.nativeEvent.layout.y)}>
-              <Text style={styles.label}>{t.form.startDate} {t.form.required}</Text>
-              <TextInput
-                style={styles.input}
-                value={startDate}
-                onChangeText={setStartDate}
-                onFocus={() => scrollToField('startDate')}
-                placeholder={t.form.startDatePlaceholder}
-                placeholderTextColor={colors.textSecondary}
-              />
-              <Text style={styles.helperText}>
-                {t.form.startDateHelper}
-              </Text>
-            </View>
+                <View style={styles.formGroup} onLayout={(e) => handleFieldLayout('startDate', e.nativeEvent.layout.y)}>
+                  <Text style={styles.label}>{t.form.startDate} {t.form.required}</Text>
+                  <TextInput
+                    style={styles.input}
+                    value={startDate}
+                    onChangeText={setStartDate}
+                    onFocus={() => scrollToField('startDate')}
+                    placeholder={t.form.startDatePlaceholder}
+                    placeholderTextColor={colors.textSecondary}
+                  />
+                  <Text style={styles.helperText}>
+                    {t.form.startDateHelper}
+                  </Text>
+                </View>
+              </>
+            )}
 
             <View style={styles.formGroup} onLayout={(e) => handleFieldLayout('category', e.nativeEvent.layout.y)}>
               <Text style={styles.label}>{t.form.category}</Text>
@@ -293,132 +483,3 @@ export const PaymentFormModal: React.FC<PaymentFormModalProps> = ({
     </Modal>
   );
 };
-
-const getStyles = (colors: ThemeColors, isDark: boolean) => StyleSheet.create({
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: colors.overlay,
-    justifyContent: 'flex-end',
-  },
-  modalContent: {
-    backgroundColor: colors.card,
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-    padding: 24,
-    maxHeight: '90%',
-  },
-  modalContentKeyboardOpen: {
-    maxHeight: '100%',
-    flex: 1,
-  },
-  scrollContent: {
-    paddingBottom: 20,
-  },
-  title: {
-    fontSize: 24,
-    fontWeight: '700',
-    color: colors.text,
-    marginBottom: 24,
-  },
-  formGroup: {
-    marginBottom: 20,
-  },
-  label: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: colors.text,
-    marginBottom: 8,
-  },
-  input: {
-    borderWidth: 1,
-    borderColor: colors.borderStrong,
-    borderRadius: 8,
-    padding: 12,
-    fontSize: 16,
-    color: colors.text,
-    backgroundColor: colors.background,
-  },
-  helperText: {
-    fontSize: 12,
-    color: colors.textSecondary,
-    marginTop: 4,
-  },
-  frequencyButtons: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
-  frequencyButton: {
-    flex: 1,
-    minWidth: '45%',
-    padding: 12,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: colors.borderStrong,
-    alignItems: 'center',
-    backgroundColor: colors.background,
-  },
-  frequencyButtonActive: {
-    backgroundColor: colors.primary,
-    borderColor: colors.primary,
-  },
-  frequencyButtonText: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: colors.textSecondary,
-  },
-  frequencyButtonTextActive: {
-    color: '#fff',
-  },
-  categoryButtons: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
-  categoryButton: {
-    paddingVertical: 8,
-    paddingHorizontal: 16,
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: colors.borderStrong,
-    backgroundColor: colors.background,
-  },
-  categoryButtonActive: {
-    backgroundColor: colors.primary,
-    borderColor: colors.primary,
-  },
-  categoryButtonText: {
-    fontSize: 14,
-    color: colors.textSecondary,
-  },
-  categoryButtonTextActive: {
-    color: '#fff',
-  },
-  buttonRow: {
-    flexDirection: 'row',
-    gap: 12,
-    marginTop: 24,
-  },
-  button: {
-    flex: 1,
-    padding: 16,
-    borderRadius: 10,
-    alignItems: 'center',
-  },
-  cancelButton: {
-    backgroundColor: colors.border,
-  },
-  cancelButtonText: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: colors.textSecondary,
-  },
-  saveButton: {
-    backgroundColor: colors.primary,
-  },
-  saveButtonText: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: '#fff',
-  },
-});

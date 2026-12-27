@@ -75,6 +75,7 @@ export const nl = {
     quarterly: 'Kwartaal',
     yearly: 'Jaarlijks',
     installments: '3 Maanden',
+    variable: 'Variabel',
     dueDay: 'Vervaldatum (1-31)',
     dueDayPlaceholder: '1',
     startDate: 'Startdatum',
@@ -84,6 +85,49 @@ export const nl = {
     required: '*',
     save: 'Opslaan',
     cancel: 'Annuleren',
+  },
+
+  // Variable Payments
+  variable: {
+    usualPrice: 'Gebruikelijke prijs',
+    usualPriceHelper: 'Alleen gebruikt totdat je een aankoop hebt toegevoegd',
+    unit: 'Eenheid',
+    unitPlaceholder: 'bijv. L of capsules',
+    unitSuggestions: ['L', 'kg', 'capsules', 'stuks'],
+    dailyUse: 'Dagelijks gebruik',
+    useKnown: 'Ik weet mijn gebruik per dag',
+    useLearned: 'Leer het van mijn aankopen',
+    useLearnedHelper: 'Voorspelt vanaf 2 aankopen. Je kunt ook oudere toevoegen.',
+    usePerDay: 'Gebruik per dag',
+    packSize: 'Inhoud per verpakking',
+    stockNow: 'Hoeveel heb je nu nog over?',
+    stockNowHelper: 'Laat leeg als je niets hebt, of als je je laatste aankoop gaat toevoegen',
+    leadDays: 'Hoeveel dagen voordat het op is kopen?',
+    trackKm: 'Ook km bijhouden',
+    addPurchase: '+ Aankoop',
+    addPurchaseTitle: 'Aankoop Toevoegen',
+    editPurchaseTitle: 'Aankoop Bewerken',
+    date: 'Datum',
+    quantity: 'Hoeveelheid',
+    odometer: 'Kilometerstand (km)',
+    history: 'Eerdere aankopen',
+    correctStock: 'Voorraad aanpassen',
+    stockTitle: 'Voorraad Aanpassen',
+    stockRemaining: 'Hoeveel heb je nog over?',
+    perDay: '{quantity} {unit} per dag',
+    aboutPerDay: 'Ongeveer {quantity} {unit} per dag',
+    daysLeft: 'Nog {days} dagen',
+    oneDayLeft: 'Nog 1 dag',
+    usedUp: 'Waarschijnlijk op',
+    buyAround: 'kopen rond {date}',
+    buyNow: 'tijd om opnieuw te kopen',
+    needTwoPurchases: 'Voeg 2 aankopen toe voor een voorspelling',
+    needOnePurchase: 'Voeg nog 1 aankoop toe voor een voorspelling',
+    needStock: 'Voeg een aankoop of je voorraad toe voor een voorspelling',
+    purchase: 'Aankoop',
+    predicted: 'Voorspeld',
+    per100Km: '{quantity} {unit}/100 km',
+    perKm: '{amount}/km',
   },
 
   // Default Categories
@@ -103,6 +147,14 @@ export const nl = {
     amountInvalid: 'Voer een geldig bedrag in',
     dueDayInvalid: 'Vervaldatum moet tussen 1 en 31 liggen',
     categoryRequired: 'Voer een categorienaam in',
+    unitRequired: 'Voer een eenheid in',
+    usePerDayInvalid: 'Voer in hoeveel je per dag gebruikt',
+    packSizeInvalid: 'Voer een geldige verpakkingsgrootte in',
+    leadDaysInvalid: 'Voer een heel aantal dagen in',
+    stockInvalid: 'Voer in hoeveel je nog over hebt',
+    quantityInvalid: 'Voer een geldige hoeveelheid in',
+    dateInvalid: 'Voer een datum in als JJJJ-MM-DD, niet later dan vandaag',
+    odometerInvalid: 'De kilometerstand moet hoger zijn dan bij eerdere aankopen en lager dan bij latere',
   },
 
   // Error Messages
@@ -113,6 +165,8 @@ export const nl = {
     deletePayment: 'Kan betaling niet verwijderen',
     loadSettings: 'Kan instellingen niet laden',
     saveSettings: 'Kan instellingen niet opslaan',
+    savePurchase: 'Kan aankoop niet opslaan',
+    deletePurchase: 'Kan aankoop niet verwijderen',
   },
 
   // Alerts
@@ -121,6 +175,8 @@ export const nl = {
     deletePaymentMessage: 'Weet je zeker dat je wilt verwijderen',
     deleteCategoryTitle: 'Categorie Verwijderen',
     deleteCategoryMessage: 'Weet je zeker dat je deze categorie wilt verwijderen?',
+    deletePurchaseTitle: 'Aankoop Verwijderen',
+    deletePurchaseMessage: 'Weet je zeker dat je deze aankoop wilt verwijderen?',
   },
 
   // Payment Status
@@ -134,6 +190,14 @@ export const nl = {
     markedPaid: 'Betaling gemarkeerd als betaald',
     markedSkipped: 'Betaling gemarkeerd als overgeslagen',
     markedPending: 'Betaling gemarkeerd als openstaand',
+  },
+
+  // Notifications
+  notification: {
+    title: 'Betalingsherinnering',
+    dueTomorrow: '{name} moet morgen betaald worden ({date})',
+    buyTomorrow: 'Morgen opnieuw kopen: {name} (~{amount})',
+    probablyTomorrow: 'Waarschijnlijk morgen nodig: {name} (~{amount})',
   },
 
   // Days of week

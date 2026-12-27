@@ -13,6 +13,11 @@ interface PaymentCardProps {
   onMarkAsPaid?: () => void;
   onMarkAsSkipped?: () => void;
   onMarkAsPending?: () => void;
+  onAddPurchase?: () => void;
+  onCorrectStock?: () => void;
+  amount?: number; // Shown instead of the amount of the payment
+  isEstimate?: boolean;
+  details?: string[]; // Shown instead of the frequency and due day
   showActions?: boolean;
   status?: PaymentStatus;
   showStatusActions?: boolean;
@@ -26,6 +31,11 @@ export const PaymentCard: React.FC<PaymentCardProps> = ({
   onMarkAsPaid,
   onMarkAsSkipped,
   onMarkAsPending,
+  onAddPurchase,
+  onCorrectStock,
+  amount = payment.amount,
+  isEstimate = false,
+  details,
   showActions = true,
   status = 'pending',
   showStatusActions = false,
@@ -40,6 +50,7 @@ export const PaymentCard: React.FC<PaymentCardProps> = ({
     quarterly: t.form.quarterly,
     yearly: t.form.yearly,
     installments: t.form.installments,
+    variable: t.form.variable,
   };
 
   const getStatusColor = (status: PaymentStatus) => {
@@ -71,17 +82,32 @@ export const PaymentCard: React.FC<PaymentCardProps> = ({
               </View>
             )}
           </View>
-          <Text style={styles.amount}>{formatCurrency(payment.amount)}</Text>
+          <Text style={styles.amount}>{isEstimate && '~'}{formatCurrency(amount)}</Text>
         </View>
         
         <View style={styles.details}>
-          <Text style={styles.detailText}>
-            {FREQUENCY_LABELS[payment.frequency]} • Due day: {payment.dueDay}
-          </Text>
+          {(details ?? [`${FREQUENCY_LABELS[payment.frequency]} • Due day: ${payment.dueDay}`]).map((line) => (
+            <Text key={line} style={styles.detailText}>{line}</Text>
+          ))}
           {payment.category && (
             <Text style={styles.category}>{payment.category}</Text>
           )}
         </View>
+
+        {(onAddPurchase || onCorrectStock) && (
+          <View style={styles.statusActions}>
+            {onAddPurchase && (
+              <TouchableOpacity style={[styles.statusButton, styles.purchaseButton]} onPress={onAddPurchase}>
+                <Text style={styles.statusButtonText}>{t.variable.addPurchase}</Text>
+              </TouchableOpacity>
+            )}
+            {onCorrectStock && (
+              <TouchableOpacity style={[styles.statusButton, styles.pendingButton]} onPress={onCorrectStock}>
+                <Text style={styles.statusButtonText}>{t.variable.correctStock}</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+        )}
 
         {showStatusActions && (
           <View style={styles.statusActions}>
@@ -223,6 +249,10 @@ const getStyles = (colors: ThemeColors, isDark: boolean) => StyleSheet.create({
   },
   pendingButton: {
     borderColor: colors.textSecondary,
+    backgroundColor: colors.highlight,
+  },
+  purchaseButton: {
+    borderColor: colors.primary,
     backgroundColor: colors.highlight,
   },
   statusButtonText: {

@@ -75,6 +75,7 @@ export const en = {
     quarterly: 'Quarterly',
     yearly: 'Yearly',
     installments: '3 Months',
+    variable: 'Variable',
     dueDay: 'Due Day (1-31)',
     dueDayPlaceholder: '1',
     startDate: 'Start Date',
@@ -84,6 +85,49 @@ export const en = {
     required: '*',
     save: 'Save',
     cancel: 'Cancel',
+  },
+
+  // Variable Payments
+  variable: {
+    usualPrice: 'Usual price',
+    usualPriceHelper: 'Only used until you have added a purchase',
+    unit: 'Unit',
+    unitPlaceholder: 'e.g., L or capsules',
+    unitSuggestions: ['L', 'kg', 'capsules', 'pieces'],
+    dailyUse: 'Daily use',
+    useKnown: 'I know my daily use',
+    useLearned: 'Learn it from my purchases',
+    useLearnedHelper: 'Predicts from 2 purchases on. You can also add older ones.',
+    usePerDay: 'Use per day',
+    packSize: 'Pack size',
+    stockNow: 'How much do you have left now?',
+    stockNowHelper: 'Leave empty if you have none, or if you will add your last purchase',
+    leadDays: 'Buy how many days before it runs out?',
+    trackKm: 'Also track km',
+    addPurchase: '+ Purchase',
+    addPurchaseTitle: 'Add Purchase',
+    editPurchaseTitle: 'Edit Purchase',
+    date: 'Date',
+    quantity: 'Quantity',
+    odometer: 'Odometer (km)',
+    history: 'Previous purchases',
+    correctStock: 'Correct stock',
+    stockTitle: 'Correct Stock',
+    stockRemaining: 'How much do you have left?',
+    perDay: '{quantity} {unit} per day',
+    aboutPerDay: 'About {quantity} {unit} per day',
+    daysLeft: '{days} days left',
+    oneDayLeft: '1 day left',
+    usedUp: 'Probably used up',
+    buyAround: 'buy around {date}',
+    buyNow: 'time to buy again',
+    needTwoPurchases: 'Add 2 purchases to get a prediction',
+    needOnePurchase: 'Add 1 more purchase to get a prediction',
+    needStock: 'Add a purchase or your stock to get a prediction',
+    purchase: 'Purchase',
+    predicted: 'Predicted',
+    per100Km: '{quantity} {unit}/100 km',
+    perKm: '{amount}/km',
   },
 
   // Default Categories
@@ -103,6 +147,14 @@ export const en = {
     amountInvalid: 'Please enter a valid amount',
     dueDayInvalid: 'Due day must be between 1 and 31',
     categoryRequired: 'Please enter a category name',
+    unitRequired: 'Please enter a unit',
+    usePerDayInvalid: 'Please enter how much you use per day',
+    packSizeInvalid: 'Please enter a valid pack size',
+    leadDaysInvalid: 'Please enter a whole number of days',
+    stockInvalid: 'Please enter how much you have left',
+    quantityInvalid: 'Please enter a valid quantity',
+    dateInvalid: 'Please enter a date as YYYY-MM-DD, not later than today',
+    odometerInvalid: 'The odometer must be higher than at earlier purchases and lower than at later ones',
   },
 
   // Error Messages
@@ -113,6 +165,8 @@ export const en = {
     deletePayment: 'Failed to delete payment',
     loadSettings: 'Failed to load settings',
     saveSettings: 'Failed to save settings',
+    savePurchase: 'Failed to save purchase',
+    deletePurchase: 'Failed to delete purchase',
   },
 
   // Alerts
@@ -121,6 +175,8 @@ export const en = {
     deletePaymentMessage: 'Are you sure you want to delete',
     deleteCategoryTitle: 'Delete Category',
     deleteCategoryMessage: 'Are you sure you want to delete this category?',
+    deletePurchaseTitle: 'Delete Purchase',
+    deletePurchaseMessage: 'Are you sure you want to delete this purchase?',
   },
 
   // Payment Status
@@ -134,6 +190,14 @@ export const en = {
     markedPaid: 'Payment marked as paid',
     markedSkipped: 'Payment marked as skipped',
     markedPending: 'Payment marked as pending',
+  },
+
+  // Notifications
+  notification: {
+    title: 'Payment Reminder',
+    dueTomorrow: '{name} is due tomorrow ({date})',
+    buyTomorrow: 'Buy again tomorrow: {name} (~{amount})',
+    probablyTomorrow: 'You\'ll probably need this tomorrow: {name} (~{amount})',
   },
 
   // Days of week

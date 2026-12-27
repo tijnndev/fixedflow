@@ -21,7 +21,9 @@ import {
   getMonthName,
 } from '../utils/recurrence';
 import { toDateKey } from '../utils/dates';
+import { describeVariableOccurrence } from '../utils/variableText';
 import { PaymentCard } from '../components/PaymentCard';
+import { PurchaseModal } from '../components/PurchaseModal';
 import { EmptyState } from '../components/EmptyState';
 import { useTheme } from '../theme/ThemeContext';
 import { Ionicons } from '@expo/vector-icons';
@@ -35,12 +37,13 @@ import { ThemeColors } from '../theme/ThemeContext';
 
 export const AgendaScreen: React.FC = () => {
   const { colors, isDark } = useTheme();
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const insets = useSafeAreaInsets();
   const { formatCurrency, reloadCurrency } = useCurrency();
   const styles = getStyles(colors, isDark);
   const [payments, setPayments] = useState<RecurringPayment[]>([]);
   const [purchases, setPurchases] = useState<Purchase[]>([]);
+  const [purchasePayment, setPurchasePayment] = useState<RecurringPayment | null>(null);
   const [currentDate, setCurrentDate] = useState(new Date());
   const [selectedDay, setSelectedDay] = useState<number | null>(null);
   const [currencyVersion, setCurrencyVersion] = useState(0);
@@ -65,7 +68,7 @@ export const AgendaScreen: React.FC = () => {
       await loadPaymentStatuses();
       
       // Schedule notifications for all payments
-      await notificationService.scheduleAllPaymentNotifications(data);
+      await notificationService.scheduleAllPaymentNotifications(data, loggedPurchases, t);
     } catch (error) {
       Alert.alert(t.error.title, t.error.loadPayments);
     }
@@ -108,7 +111,7 @@ export const AgendaScreen: React.FC = () => {
         : t.status.markedPending;
       
       // Update notifications
-      await notificationService.scheduleAllPaymentNotifications(payments);
+      await notificationService.scheduleAllPaymentNotifications(payments, purchases, t);
     } catch (error) {
       Alert.alert(t.error.title, 'Failed to update payment status');
     }
@@ -119,8 +122,16 @@ export const AgendaScreen: React.FC = () => {
       loadPayments();
       reloadCurrency();
       setCurrencyVersion(prev => prev + 1);
-    }, [])
+    }, [t])
   );
+
+  const getStatus = (occurrence: PaymentOccurrence): PaymentStatus => {
+    // Variable payments are paid by logging a purchase. A status can't be
+    // stored for a predicted date, because that date moves.
+    if (occurrence.purchase) return 'paid';
+    if (occurrence.isPredicted) return 'pending';
+    return paymentStatuses.get(`${occurrence.payment.id}-${toDateKey(occurrence.date)}`) || 'pending';
+  };
 
   const paymentsByDay = getPaymentsByDay(payments, year, month, purchases);
   const monthlyTotal = calculateMonthlyTotal(payments, year, month, purchases);
@@ -131,11 +142,10 @@ export const AgendaScreen: React.FC = () => {
   // Calculate subtotal of payments still pending (not paid/skipped) within the month period
   const pendingSubtotal = (() => {
     const occurrences = getPaymentOccurrencesInRange(payments, periodRange.start, periodRange.end, purchases);
-    return occurrences.reduce((sum, occurrence) => {
-      const statusKey = `${occurrence.payment.id}-${toDateKey(occurrence.date)}`;
-      const status = paymentStatuses.get(statusKey) || 'pending';
-      return status === 'pending' ? sum + occurrence.amount : sum;
-    }, 0);
+    return occurrences.reduce(
+      (sum, occurrence) => (getStatus(occurrence) === 'pending' ? sum + occurrence.amount : sum),
+      0
+    );
   })();
 
   const goToPreviousMonth = () => {
@@ -207,11 +217,11 @@ export const AgendaScreen: React.FC = () => {
               const dayTotal = hasPayments
                 ? calculateDailyTotal(paymentsByDay.get(day)!)
                 : 0;
+              const isEstimate = paymentsByDay.get(day)?.some(occurrence => occurrence.isPredicted);
 
               // Calculate status color for this day
               let statusColor = null;
               if (hasPayments) {
-                const dateKey = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
                 const dayPaymentsList = paymentsByDay.get(day)!;
                 
                 // Check statuses of all payments on this day
@@ -220,8 +230,7 @@ export const AgendaScreen: React.FC = () => {
                 let anySkipped = false;
                 
                 dayPaymentsList.forEach(occurrence => {
-                  const statusKey = `${occurrence.payment.id}-${dateKey}`;
-                  const status = paymentStatuses.get(statusKey) || 'pending';
+                  const status = getStatus(occurrence);
                   
                   if (status === 'paid') {
                     anyPaid = true;
@@ -273,7 +282,7 @@ export const AgendaScreen: React.FC = () => {
                       styles.dayAmount,
                       isSelected && styles.dayAmountSelected,
                     ]}>
-                      {formatCurrency(dayTotal)}
+                      {isEstimate && '~'}{formatCurrency(dayTotal)}
                     </Text>
                   )}
                 </TouchableOpacity>
@@ -316,22 +325,28 @@ export const AgendaScreen: React.FC = () => {
             {getMonthName(month)} {selectedDay}, {year}
           </Text>
           <Text style={styles.selectedDayTotal}>
-            {t.agenda.total} {formatCurrency(dayTotal)}
+            {t.agenda.total} {dayPayments.some(occurrence => occurrence.isPredicted) && '~'}{formatCurrency(dayTotal)}
           </Text>
         </View>
         <ScrollView style={styles.selectedDayPayments}>
           {dayPayments.map((occurrence, index) => {
-            const dateKey = `${year}-${String(month + 1).padStart(2, '0')}-${String(selectedDay).padStart(2, '0')}`;
-            const statusKey = `${occurrence.payment.id}-${dateKey}`;
-            const status = paymentStatuses.get(statusKey) || 'pending';
+            const isVariable = occurrence.payment.frequency === 'variable';
             
             return (
               <PaymentCard
                 key={`${occurrence.payment.id}-${index}-${currencyVersion}`}
                 payment={occurrence.payment}
+                amount={occurrence.amount}
+                isEstimate={occurrence.isPredicted}
+                details={isVariable
+                  ? [describeVariableOccurrence(occurrence, { t, language, formatCurrency })]
+                  : undefined}
+                onAddPurchase={occurrence.isPredicted
+                  ? () => setPurchasePayment(occurrence.payment)
+                  : undefined}
                 showActions={false}
-                showStatusActions={true}
-                status={status}
+                showStatusActions={!isVariable}
+                status={getStatus(occurrence)}
                 onMarkAsPaid={() => handleMarkStatus(occurrence, 'paid')}
                 onMarkAsSkipped={() => handleMarkStatus(occurrence, 'skipped')}
                 onMarkAsPending={() => handleMarkStatus(occurrence, 'pending')}
@@ -396,6 +411,15 @@ export const AgendaScreen: React.FC = () => {
         {renderCalendar()}
         {renderSelectedDayPayments()}
       </ScrollView>
+
+      {purchasePayment && (
+        <PurchaseModal
+          payment={purchasePayment}
+          purchases={purchases}
+          onClose={() => setPurchasePayment(null)}
+          onChanged={loadPayments}
+        />
+      )}
     </View>
   );
 };

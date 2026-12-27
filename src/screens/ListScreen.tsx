@@ -10,27 +10,35 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
-import { RecurringPayment } from '../types/payment';
+import { Purchase, RecurringPayment } from '../types/payment';
 import { storageService } from '../services/storage';
+import { purchaseService } from '../services/purchases';
 import { PaymentCard } from '../components/PaymentCard';
 import { PaymentFormModal } from '../components/PaymentFormModal';
+import { PurchaseModal } from '../components/PurchaseModal';
+import { StockModal } from '../components/StockModal';
 import { EmptyState } from '../components/EmptyState';
 import { useTheme, ThemeColors } from '../theme/ThemeContext';
 import { useI18n } from '../i18n';
 import { useCurrency } from '../hooks/useCurrency';
 import { Ionicons } from '@expo/vector-icons';
 import { notificationService } from '../services/notification';
+import { carryOverStockCount } from '../utils/prediction';
+import { describeVariablePayment } from '../utils/variableText';
 
 export const ListScreen: React.FC = () => {
   const { colors, isDark } = useTheme();
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const insets = useSafeAreaInsets();
-  const { reloadCurrency } = useCurrency();
+  const { formatCurrency, reloadCurrency } = useCurrency();
   const styles = getStyles(colors, isDark);
   const [payments, setPayments] = useState<RecurringPayment[]>([]);
+  const [purchases, setPurchases] = useState<Purchase[]>([]);
   const [loading, setLoading] = useState(true);
   const [modalVisible, setModalVisible] = useState(false);
   const [editingPayment, setEditingPayment] = useState<RecurringPayment | null>(null);
+  const [purchasePayment, setPurchasePayment] = useState<RecurringPayment | null>(null);
+  const [stockPayment, setStockPayment] = useState<RecurringPayment | null>(null);
   const [currencyVersion, setCurrencyVersion] = useState(0);
 
   const loadPayments = async () => {
@@ -38,10 +46,12 @@ export const ListScreen: React.FC = () => {
       const data = await storageService.getPayments();
       // Sort by name
       const sorted = data.sort((a, b) => a.name.localeCompare(b.name));
+      const loggedPurchases = await purchaseService.getPurchases();
       setPayments(sorted);
+      setPurchases(loggedPurchases);
       
       // Schedule notifications for all payments
-      await notificationService.scheduleAllPaymentNotifications(sorted);
+      await notificationService.scheduleAllPaymentNotifications(sorted, loggedPurchases, t);
     } catch (error) {
       Alert.alert(t.error.title, t.error.loadPayments);
     } finally {
@@ -54,7 +64,7 @@ export const ListScreen: React.FC = () => {
       loadPayments();
       reloadCurrency();
       setCurrencyVersion(prev => prev + 1);
-    }, [])
+    }, [t])
   );
 
   const handleAddPayment = () => {
@@ -94,7 +104,15 @@ export const ListScreen: React.FC = () => {
   ) => {
     try {
       if (editingPayment) {
-        await storageService.updatePayment(editingPayment.id, paymentData);
+        const { variable } = paymentData;
+        await storageService.updatePayment(editingPayment.id, {
+          ...paymentData,
+          variable: variable && {
+            ...variable,
+            stockCount: variable.stockCount
+              ?? carryOverStockCount(editingPayment, variable.usePerDay, purchases),
+          },
+        });
       } else {
         await storageService.addPayment(paymentData);
       }
@@ -106,14 +124,21 @@ export const ListScreen: React.FC = () => {
     }
   };
 
-  const renderPayment = ({ item }: { item: RecurringPayment }) => (
-    <PaymentCard
-      key={`${item.id}-${currencyVersion}`}
-      payment={item}
-      onEdit={() => handleEditPayment(item)}
-      onDelete={() => handleDeletePayment(item)}
-    />
-  );
+  const renderPayment = ({ item }: { item: RecurringPayment }) => {
+    const isVariable = item.frequency === 'variable';
+    return (
+      <PaymentCard
+        key={`${item.id}-${currencyVersion}`}
+        payment={item}
+        {...(isVariable && describeVariablePayment(item, purchases, { t, language, formatCurrency }))}
+        isEstimate={isVariable}
+        onAddPurchase={isVariable ? () => setPurchasePayment(item) : undefined}
+        onCorrectStock={item.variable?.usePerDay ? () => setStockPayment(item) : undefined}
+        onEdit={() => handleEditPayment(item)}
+        onDelete={() => handleDeletePayment(item)}
+      />
+    );
+  };
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
@@ -152,6 +177,24 @@ export const ListScreen: React.FC = () => {
         }}
         onSave={handleSavePayment}
       />
+
+      {purchasePayment && (
+        <PurchaseModal
+          payment={purchasePayment}
+          purchases={purchases}
+          onClose={() => setPurchasePayment(null)}
+          onChanged={loadPayments}
+        />
+      )}
+
+      {stockPayment && (
+        <StockModal
+          payment={stockPayment}
+          purchases={purchases}
+          onClose={() => setStockPayment(null)}
+          onChanged={loadPayments}
+        />
+      )}
     </View>
   );
 };

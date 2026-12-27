@@ -1,7 +1,12 @@
 import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
-import { RecurringPayment } from '../types/payment';
+import { Purchase, RecurringPayment } from '../types/payment';
+import { TranslationKeys } from '../i18n';
 import { getPaymentOccurrencesForMonth, shouldPaymentOccurInMonth } from '../utils/recurrence';
+import { fromDateKey } from '../utils/dates';
+import { predictNextPurchase } from '../utils/prediction';
+import { fillTemplate } from '../utils/variableText';
+import { currencyService } from './currency';
 import { paymentStatusService } from './paymentStatus';
 
 try {
@@ -74,25 +79,73 @@ function getNextPaymentDate(payment: RecurringPayment): Date | null {
   return null;
 }
 
+interface Reminder {
+  paymentDate: Date;
+  body: string;
+}
+
+/**
+ * Get the reminder for the next occurrence of a payment, or null when there's nothing to remind of
+ */
+async function getReminder(
+  payment: RecurringPayment,
+  purchases: Purchase[],
+  t: TranslationKeys
+): Promise<Reminder | null> {
+  if (payment.frequency === 'variable') {
+    const prediction = predictNextPurchase(payment, purchases);
+    if (!prediction || prediction.shouldBuyNow) {
+      return null;
+    }
+    const template = payment.variable?.usePerDay
+      ? t.notification.buyTomorrow
+      : t.notification.probablyTomorrow;
+    return {
+      paymentDate: fromDateKey(prediction.buyDate),
+      body: fillTemplate(template, {
+        name: payment.name,
+        amount: await currencyService.formatCurrency(prediction.amount),
+      }),
+    };
+  }
+
+  const paymentDate = getNextPaymentDate(payment);
+  if (!paymentDate) {
+    return null;
+  }
+
+  // Check if this payment occurrence is already marked as paid
+  const shouldNotify = await paymentStatusService.shouldNotify(payment.id, paymentDate);
+  if (!shouldNotify) {
+    return null; // Don't notify for paid payments
+  }
+
+  return {
+    paymentDate,
+    body: fillTemplate(t.notification.dueTomorrow, {
+      name: payment.name,
+      date: paymentDate.toLocaleDateString(),
+    }),
+  };
+}
+
 /**
  * Schedule a notification for a payment reminder (day before payment)
  */
-async function schedulePaymentNotification(payment: RecurringPayment): Promise<string | null> {
+async function schedulePaymentNotification(
+  payment: RecurringPayment,
+  purchases: Purchase[],
+  t: TranslationKeys
+): Promise<string | null> {
   try {
-    const paymentDate = getNextPaymentDate(payment);
+    const reminder = await getReminder(payment, purchases, t);
     
-    if (!paymentDate) {
+    if (!reminder) {
       return null;
     }
     
-    // Check if this payment occurrence is already marked as paid
-    const shouldNotify = await paymentStatusService.shouldNotify(payment.id, paymentDate);
-    if (!shouldNotify) {
-      return null; // Don't notify for paid payments
-    }
-    
     // Calculate notification date (day before payment)
-    const notificationDate = new Date(paymentDate);
+    const notificationDate = new Date(reminder.paymentDate);
     notificationDate.setDate(notificationDate.getDate() - 1);
     notificationDate.setHours(9, 0, 0, 0); // Set to 9 AM
     
@@ -108,8 +161,8 @@ async function schedulePaymentNotification(payment: RecurringPayment): Promise<s
     
     const notificationId = await Notifications.scheduleNotificationAsync({
       content: {
-        title: 'Payment Reminder',
-        body: `${payment.name} is due tomorrow (${paymentDate.toLocaleDateString()})`,
+        title: t.notification.title,
+        body: reminder.body,
         data: { paymentId: payment.id },
         sound: true,
       },
@@ -147,14 +200,18 @@ async function cancelPaymentNotifications(paymentId: string): Promise<void> {
 /**
  * Schedule notifications for all payments
  */
-export async function scheduleAllPaymentNotifications(payments: RecurringPayment[]): Promise<void> {
+export async function scheduleAllPaymentNotifications(
+  payments: RecurringPayment[],
+  purchases: Purchase[],
+  t: TranslationKeys
+): Promise<void> {
   try {
     // First, cancel all existing payment notifications
     await Notifications.cancelAllScheduledNotificationsAsync();
     
     // Schedule new notifications for each payment
     for (const payment of payments) {
-      await schedulePaymentNotification(payment);
+      await schedulePaymentNotification(payment, purchases, t);
     }
   } catch (error) {
     console.error('Error scheduling all notifications:', error);
