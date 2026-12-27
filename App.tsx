@@ -12,6 +12,9 @@ import { ThemeProvider, useTheme } from './src/theme/ThemeContext';
 import { I18nProvider, useI18n } from './src/i18n';
 import { BiometricLock } from './src/components/BiometricLock';
 import { notificationService } from './src/services/notification';
+import { enableAlertsOnWeb } from './src/utils/webAlert';
+
+enableAlertsOnWeb();
 
 const Tab = createBottomTabNavigator();
 

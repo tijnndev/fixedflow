@@ -93,6 +93,7 @@ function getVariableOccurrencesForMonth(
       date: fromDateKey(prediction.date),
       amount: prediction.amount,
       isPredicted: true,
+      predictedPacks: prediction.packs,
     }));
 
   return [...logged, ...predicted];

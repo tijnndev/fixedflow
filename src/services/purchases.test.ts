@@ -31,7 +31,7 @@ test('purchases can be added, corrected and deleted', async () => {
 test('deleting a payment deletes only its own purchases', async () => {
   const fuel = await storageService.addPayment({
     name: 'Fuel', amount: 60, frequency: 'variable', dueDay: 1, startDate: '2026-12-01',
-    variable: { unit: 'L', leadDays: 0 },
+    variable: { leadDays: 0 },
   });
   await purchaseService.addPurchase({ paymentId: fuel.id, date: '2026-12-01', amount: 60 });
   await purchaseService.addPurchase({ paymentId: 'other', date: '2026-12-01', amount: 10 });

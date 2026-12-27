@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Purchase, RecurringPayment, VariableSettings } from '../types/payment';
-import { fromDateKey } from './dates';
+import { fromDateKey, toDayNumber } from './dates';
 import {
   carryOverStockCount,
   getDistanceStats,
@@ -18,7 +18,7 @@ function variable(settings: Partial<VariableSettings>, amount = 25): RecurringPa
     frequency: 'variable',
     dueDay: 1,
     startDate: '2026-01-01',
-    variable: { unit: 'L', leadDays: 0, ...settings },
+    variable: { leadDays: 0, ...settings },
     createdAt: '2026-01-01T00:00:00.000Z',
     updatedAt: '2026-01-01T00:00:00.000Z',
   };
@@ -41,10 +41,10 @@ const on = (date: string) => fromDateKey(date);
 // Known daily use (supplements)
 
 test('each supplement bottle lasts its size divided by the daily use', () => {
-  const daysLeft = (packSize: number, usePerDay: number) =>
+  const daysLeft = (quantity: number, usePerDay: number) =>
     predictNextPurchase(
-      variable({ usePerDay, packSize }),
-      [purchase('2026-01-01', 25, packSize)],
+      variable({ usePerDay }),
+      [purchase('2026-01-01', 25, quantity)],
       on('2026-01-01')
     )?.daysLeft;
 
@@ -54,7 +54,7 @@ test('each supplement bottle lasts its size divided by the daily use', () => {
 });
 
 test('the buy date is moved forward by the lead days', () => {
-  const payment = variable({ usePerDay: 2, packSize: 120, leadDays: 7 });
+  const payment = variable({ usePerDay: 2, leadDays: 7 });
   const prediction = predictNextPurchase(payment, [purchase('2026-01-01', 25, 120)], on('2026-01-11'));
   assert.deepEqual(prediction, {
     daysLeft: 50,
@@ -66,14 +66,14 @@ test('the buy date is moved forward by the lead days', () => {
 });
 
 test('what is left over is carried over to the next bottle', () => {
-  const payment = variable({ usePerDay: 2, packSize: 120 });
+  const payment = variable({ usePerDay: 2 });
   const purchases = [purchase('2026-01-01', 25, 120), purchase('2026-02-23', 25, 120)]; // Day 0 and 53
   assert.equal(getRemainingStock(payment, purchases.slice(0, 1), on('2026-02-23')), 14);
   assert.equal(predictNextPurchase(payment, purchases, on('2026-02-23'))?.buyDate, '2026-05-01'); // Day 120
 });
 
 test('days without stock are not counted as used', () => {
-  const payment = variable({ usePerDay: 1, packSize: 10 });
+  const payment = variable({ usePerDay: 1 });
   const purchases = [purchase('2026-01-01', 5, 10), purchase('2026-02-01', 5, 10)];
   assert.equal(predictNextPurchase(payment, purchases, on('2026-02-01'))?.daysLeft, 10);
 });
@@ -81,7 +81,6 @@ test('days without stock are not counted as used', () => {
 test('a manual count replaces the calculated stock', () => {
   const payment = variable({
     usePerDay: 2,
-    packSize: 120,
     stockCount: { date: '2026-01-20', remaining: 100, countedAt: '2026-01-20T10:00:00.000Z' },
   });
   const before = purchase('2026-01-01', 25, 120);
@@ -92,33 +91,32 @@ test('a manual count replaces the calculated stock', () => {
   assert.equal(predictNextPurchase(payment, [before, after], on('2026-01-20'))?.daysLeft, 110);
 });
 
-test('a started bottle can be predicted from only a count', () => {
+test('after a count, the next purchases are predicted from the earlier quantity', () => {
   const payment = variable({
     usePerDay: 1,
-    packSize: 90,
     stockCount: { date: '2026-01-01', remaining: 30, countedAt: '2026-01-01T10:00:00.000Z' },
   });
-  assert.deepEqual(predictPurchasesUntil(payment, [], '2026-07-31', on('2026-01-01')), [
-    { date: '2026-01-31', amount: 25 },
-    { date: '2026-05-01', amount: 25 },
-    { date: '2026-07-30', amount: 25 },
+  assert.deepEqual(predictPurchasesUntil(payment, [purchase('2025-12-01', 25, 90)], '2026-07-31', on('2026-01-01')), [
+    { date: '2026-01-31', amount: 25, packs: undefined },
+    { date: '2026-05-01', amount: 25, packs: undefined },
+    { date: '2026-07-30', amount: 25, packs: undefined },
   ]);
 });
 
 test('changing the daily use keeps the current stock', () => {
-  const previous = variable({ usePerDay: 1, packSize: 120 });
+  const previous = variable({ usePerDay: 1 });
   const purchases = [purchase('2026-01-01', 25, 120)];
   const now = on('2026-01-31');
   const stockCount = carryOverStockCount(previous, 2, purchases, now);
   assert.equal(stockCount?.remaining, 90);
 
-  const updated = variable({ usePerDay: 2, packSize: 120, stockCount });
+  const updated = variable({ usePerDay: 2, stockCount });
   assert.equal(predictNextPurchase(updated, purchases, now)?.daysLeft, 45);
   assert.equal(carryOverStockCount(previous, 1, purchases, now), undefined);
 });
 
 test('a date that has passed moves to today', () => {
-  const payment = variable({ usePerDay: 1, packSize: 10 });
+  const payment = variable({ usePerDay: 1 });
   const purchases = [purchase('2026-01-01', 5, 10)];
   const prediction = predictNextPurchase(payment, purchases, on('2026-01-20'));
   assert.equal(prediction?.daysLeft, 0);
@@ -131,16 +129,37 @@ test('a date that has passed moves to today', () => {
 });
 
 test('a use of less than one per day works', () => {
-  const payment = variable({ usePerDay: 1 / 3, packSize: 30 });
+  const payment = variable({ usePerDay: 1 / 3 });
   assert.equal(predictNextPurchase(payment, [purchase('2026-01-01', 5, 30)], on('2026-01-01'))?.daysLeft, 90);
 });
 
 test('lead days longer than a pack lasts still end', () => {
-  const payment = variable({ usePerDay: 1, packSize: 3, leadDays: 10 });
+  const payment = variable({ usePerDay: 1, leadDays: 10 });
   const dates = predictPurchasesUntil(payment, [purchase('2026-01-01', 5, 3)], '2026-01-31', on('2026-01-01'))
     .map(p => p.date);
   assert.equal(new Set(dates).size, dates.length);
   assert.equal(dates[0], '2026-01-01');
+});
+
+// Several packs at once
+
+test('two bottles last twice as long', () => {
+  const twoBottles = { ...purchase('2026-01-01', 35, 240), packs: 2 };
+  assert.equal(predictNextPurchase(variable({ usePerDay: 2 }), [twoBottles], on('2026-01-01'))?.daysLeft, 120);
+});
+
+test('buying two bottles once does not change the expected amount', () => {
+  const one = purchase('2026-01-01', 18.5, 120);
+  const two = { ...purchase('2026-03-01', 35, 240), packs: 2 };
+  const payment = variable({ usePerDay: 2 });
+
+  assert.equal(predictNextPurchase(payment, [one, two], on('2026-03-01'))?.amount, 18.5);
+
+  const twoAgain = { ...purchase('2026-06-01', 36, 240), packs: 2 };
+  const [next, afterThat] = predictPurchasesUntil(payment, [one, two, twoAgain], '2027-12-31', on('2026-06-01'));
+  assert.equal(next.amount, 36);
+  assert.equal(next.packs, 2);
+  assert.equal(toDayNumber(afterThat.date) - toDayNumber(next.date), 120);
 });
 
 // Learned daily use (fuel)

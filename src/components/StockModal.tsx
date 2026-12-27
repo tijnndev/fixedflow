@@ -57,7 +57,7 @@ export const StockModal: React.FC<StockModalProps> = ({ payment, purchases, onCl
       onSave={handleSave}
     >
       <FormField
-        label={`${t.variable.stockRemaining} (${payment.variable?.unit ?? ''})`}
+        label={t.variable.stockRemaining}
         value={remaining}
         onChangeText={setRemaining}
         keyboardType="decimal-pad"

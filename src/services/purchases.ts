@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Purchase } from '../types/payment';
+import { Purchase, PurchaseData } from '../types/payment';
 
 const STORAGE_KEY = '@fixedflow_purchases';
 
@@ -46,10 +46,7 @@ export const purchaseService = {
   /**
    * Correct a logged purchase
    */
-  async updatePurchase(
-    id: string,
-    updates: Omit<Purchase, 'id' | 'paymentId' | 'createdAt'>
-  ): Promise<void> {
+  async updatePurchase(id: string, updates: PurchaseData): Promise<void> {
     const purchases = await readPurchases();
     await writePurchases(
       purchases.map(purchase => (purchase.id === id ? { ...purchase, ...updates } : purchase))

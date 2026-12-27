@@ -15,6 +15,7 @@ import { storageService } from '../services/storage';
 import { purchaseService } from '../services/purchases';
 import { PaymentCard } from '../components/PaymentCard';
 import { PaymentFormModal } from '../components/PaymentFormModal';
+import { PurchaseList } from '../components/PurchaseList';
 import { PurchaseModal } from '../components/PurchaseModal';
 import { StockModal } from '../components/StockModal';
 import { EmptyState } from '../components/EmptyState';
@@ -37,7 +38,10 @@ export const ListScreen: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [modalVisible, setModalVisible] = useState(false);
   const [editingPayment, setEditingPayment] = useState<RecurringPayment | null>(null);
-  const [purchasePayment, setPurchasePayment] = useState<RecurringPayment | null>(null);
+  const [purchaseForm, setPurchaseForm] = useState<{
+    payment: RecurringPayment;
+    purchase?: Purchase;
+  } | null>(null);
   const [stockPayment, setStockPayment] = useState<RecurringPayment | null>(null);
   const [currencyVersion, setCurrencyVersion] = useState(0);
 
@@ -109,8 +113,7 @@ export const ListScreen: React.FC = () => {
           ...paymentData,
           variable: variable && {
             ...variable,
-            stockCount: variable.stockCount
-              ?? carryOverStockCount(editingPayment, variable.usePerDay, purchases),
+            stockCount: carryOverStockCount(editingPayment, variable.usePerDay, purchases),
           },
         });
       } else {
@@ -132,11 +135,19 @@ export const ListScreen: React.FC = () => {
         payment={item}
         {...(isVariable && describeVariablePayment(item, purchases, { t, language, formatCurrency }))}
         isEstimate={isVariable}
-        onAddPurchase={isVariable ? () => setPurchasePayment(item) : undefined}
+        onAddPurchase={isVariable ? () => setPurchaseForm({ payment: item }) : undefined}
         onCorrectStock={item.variable?.usePerDay ? () => setStockPayment(item) : undefined}
         onEdit={() => handleEditPayment(item)}
         onDelete={() => handleDeletePayment(item)}
-      />
+      >
+        {isVariable && (
+          <PurchaseList
+            purchases={purchases.filter(purchase => purchase.paymentId === item.id)}
+            onPressPurchase={(purchase) => setPurchaseForm({ payment: item, purchase })}
+            onShowAll={() => setPurchaseForm({ payment: item })}
+          />
+        )}
+      </PaymentCard>
     );
   };
 
@@ -178,11 +189,12 @@ export const ListScreen: React.FC = () => {
         onSave={handleSavePayment}
       />
 
-      {purchasePayment && (
+      {purchaseForm && (
         <PurchaseModal
-          payment={purchasePayment}
+          payment={purchaseForm.payment}
           purchases={purchases}
-          onClose={() => setPurchasePayment(null)}
+          initialPurchase={purchaseForm.purchase}
+          onClose={() => setPurchaseForm(null)}
           onChanged={loadPayments}
         />
       )}

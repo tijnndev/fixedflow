@@ -16,7 +16,6 @@ import { RecurringPayment, Frequency, VariableSettings } from '../types/payment'
 import { useTheme } from '../theme/ThemeContext';
 import { useI18n } from '../i18n';
 import { categoriesService } from '../services/categories';
-import { toDateKey } from '../utils/dates';
 import { parseDecimal } from '../utils/input';
 import { FormField } from './FormField';
 import { getFormStyles } from './formStyles';
@@ -88,17 +87,12 @@ export const PaymentFormModal: React.FC<PaymentFormModalProps> = ({
   );
 
   // Settings of a variable payment
-  const [unit, setUnit] = useState('');
   const [isUseKnown, setIsUseKnown] = useState(true);
   const [usePerDay, setUsePerDay] = useState('');
-  const [packSize, setPackSize] = useState('');
-  const [stockNow, setStockNow] = useState('');
   const [leadDays, setLeadDays] = useState(DEFAULT_LEAD_DAYS_KNOWN_USE);
   const [trackKm, setTrackKm] = useState(false);
 
   const isVariable = frequency === 'variable';
-  // Once the stock is tracked, it's corrected from the list instead
-  const asksForStock = isUseKnown && !payment?.variable?.usePerDay;
 
   useEffect(() => {
     const loadCategories = async () => {
@@ -130,11 +124,8 @@ export const PaymentFormModal: React.FC<PaymentFormModalProps> = ({
 
     const variable = payment?.variable;
     const isKnown = variable ? variable.usePerDay !== undefined : true;
-    setUnit(variable?.unit ?? '');
     setIsUseKnown(isKnown);
     setUsePerDay(variable?.usePerDay?.toString() ?? '');
-    setPackSize(variable?.packSize?.toString() ?? '');
-    setStockNow('');
     setLeadDays(variable?.leadDays.toString() ?? DEFAULT_LEAD_DAYS_KNOWN_USE);
     setTrackKm(variable?.trackKm ?? false);
   }, [payment, visible]);
@@ -147,29 +138,16 @@ export const PaymentFormModal: React.FC<PaymentFormModalProps> = ({
 
   /** The settings of a variable payment, or the message of what's invalid */
   const getVariableSettings = (): VariableSettings | string => {
-    if (!unit.trim()) return t.validation.unitRequired;
     if (!/^\d+$/.test(leadDays.trim())) return t.validation.leadDaysInvalid;
 
-    const settings = { unit: unit.trim(), leadDays: parseInt(leadDays, 10) };
+    const settings = { leadDays: parseInt(leadDays, 10) };
     if (!isUseKnown) {
       return { ...settings, trackKm };
     }
 
     const usePerDayNum = parseDecimal(usePerDay);
     if (!(usePerDayNum > 0)) return t.validation.usePerDayInvalid;
-    const packSizeNum = parseDecimal(packSize);
-    if (!(packSizeNum > 0)) return t.validation.packSizeInvalid;
-
-    const known = { ...settings, usePerDay: usePerDayNum, packSize: packSizeNum };
-    if (!asksForStock || !stockNow.trim()) return known;
-
-    const remaining = parseDecimal(stockNow);
-    if (isNaN(remaining)) return t.validation.stockInvalid;
-    const now = new Date();
-    return {
-      ...known,
-      stockCount: { date: toDateKey(now), remaining, countedAt: now.toISOString() },
-    };
+    return { ...settings, usePerDay: usePerDayNum };
   };
 
   const handleSave = () => {
@@ -182,7 +160,7 @@ export const PaymentFormModal: React.FC<PaymentFormModalProps> = ({
     // Handle both comma and dot as decimal separator
     const normalizedAmount = amount.replace(',', '.');
     const amountNum = parseFloat(normalizedAmount);
-    if (isNaN(amountNum) || amountNum <= 0) {
+    if (!isVariable && (isNaN(amountNum) || amountNum <= 0)) {
       Alert.alert(t.validation.errorTitle, t.validation.amountInvalid);
       return;
     }
@@ -193,13 +171,14 @@ export const PaymentFormModal: React.FC<PaymentFormModalProps> = ({
         Alert.alert(t.validation.errorTitle, variable);
         return;
       }
+      // What was bought when, and for how much, is logged from the list
       onSave({
         name: name.trim(),
-        amount: amountNum,
+        amount: payment?.amount ?? 0,
         frequency,
         dueDay: 1,
         category: category.trim() || undefined,
-        startDate,
+        startDate: payment?.startDate ?? startDate,
         variable,
       });
       return;
@@ -236,25 +215,6 @@ export const PaymentFormModal: React.FC<PaymentFormModalProps> = ({
 
   const renderVariableFields = () => (
     <>
-      <View style={styles.formGroup} onLayout={(e) => handleFieldLayout('unit', e.nativeEvent.layout.y)}>
-        <Text style={styles.label}>{t.variable.unit} {t.form.required}</Text>
-        <TextInput
-          style={styles.input}
-          value={unit}
-          onChangeText={setUnit}
-          onFocus={() => scrollToField('unit')}
-          placeholder={t.variable.unitPlaceholder}
-          placeholderTextColor={colors.textSecondary}
-          autoCapitalize="none"
-          accessibilityLabel={t.variable.unit}
-        />
-        <View style={[styles.categoryButtons, styles.suggestions]}>
-          {t.variable.unitSuggestions.map((suggestion) =>
-            renderChoice(suggestion, unit === suggestion, () => setUnit(suggestion))
-          )}
-        </View>
-      </View>
-
       <View style={styles.formGroup}>
         <Text style={styles.label}>{t.variable.dailyUse} {t.form.required}</Text>
         <View style={styles.categoryButtons}>
@@ -265,35 +225,13 @@ export const PaymentFormModal: React.FC<PaymentFormModalProps> = ({
       </View>
 
       {isUseKnown && (
-        <>
-          <FormField
-            label={`${t.variable.usePerDay} ${t.form.required}`}
-            value={usePerDay}
-            onChangeText={setUsePerDay}
-            keyboardType="decimal-pad"
-            onFocus={() => scrollToField('usePerDay')}
-            onPosition={(y) => handleFieldLayout('usePerDay', y)}
-          />
-          <FormField
-            label={`${t.variable.packSize} ${t.form.required}`}
-            value={packSize}
-            onChangeText={setPackSize}
-            keyboardType="decimal-pad"
-            onFocus={() => scrollToField('packSize')}
-            onPosition={(y) => handleFieldLayout('packSize', y)}
-          />
-        </>
-      )}
-
-      {asksForStock && (
         <FormField
-          label={t.variable.stockNow}
-          value={stockNow}
-          onChangeText={setStockNow}
+          label={`${t.variable.usePerDay} ${t.form.required}`}
+          value={usePerDay}
+          onChangeText={setUsePerDay}
           keyboardType="decimal-pad"
-          helper={t.variable.stockNowHelper}
-          onFocus={() => scrollToField('stockNow')}
-          onPosition={(y) => handleFieldLayout('stockNow', y)}
+          onFocus={() => scrollToField('usePerDay')}
+          onPosition={(y) => handleFieldLayout('usePerDay', y)}
         />
       )}
 
@@ -357,21 +295,20 @@ export const PaymentFormModal: React.FC<PaymentFormModalProps> = ({
               />
             </View>
 
-            <View style={styles.formGroup} onLayout={(e) => handleFieldLayout('amount', e.nativeEvent.layout.y)}>
-              <Text style={styles.label}>
-                {isVariable ? t.variable.usualPrice : t.form.amount} {t.form.required}
-              </Text>
-              <TextInput
-                style={styles.input}
-                value={amount}
-                onChangeText={setAmount}
-                onFocus={() => scrollToField('amount')}
-                placeholder={t.form.amountPlaceholder}
-                keyboardType="decimal-pad"
-                placeholderTextColor={colors.textSecondary}
-              />
-              {isVariable && <Text style={styles.helperText}>{t.variable.usualPriceHelper}</Text>}
-            </View>
+            {!isVariable && (
+              <View style={styles.formGroup} onLayout={(e) => handleFieldLayout('amount', e.nativeEvent.layout.y)}>
+                <Text style={styles.label}>{t.form.amount} {t.form.required}</Text>
+                <TextInput
+                  style={styles.input}
+                  value={amount}
+                  onChangeText={setAmount}
+                  onFocus={() => scrollToField('amount')}
+                  placeholder={t.form.amountPlaceholder}
+                  keyboardType="decimal-pad"
+                  placeholderTextColor={colors.textSecondary}
+                />
+              </View>
+            )}
 
             <View style={styles.formGroup}>
               <Text style={styles.label}>{t.form.frequency} {t.form.required}</Text>

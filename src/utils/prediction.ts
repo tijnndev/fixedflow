@@ -8,6 +8,7 @@ import { fromDayNumber, toDateKey, toDayNumber } from './dates';
  *
  * - Known daily use (supplements): the stock is tracked from the purchases and
  *   the last manual count. What's left over when you buy again is carried over.
+ *   The next purchase is expected to be the number of packs you usually buy.
  * - Learned daily use (fuel): everything bought before the last purchase has been
  *   used up between the first and the last purchase, which gives the use per day.
  *   The last purchase then lasts for its own quantity, so a small top-up is
@@ -30,10 +31,17 @@ export interface Prediction {
   usePerDay?: number; // Missing when learned from amounts only
 }
 
+export interface PredictedPurchase {
+  date: string; // YYYY-MM-DD
+  amount: number;
+  packs?: number;
+}
+
 interface Forecast {
   runOutDay: number; // Day number, can be a fraction
   daysPerPurchase?: number;
   amount: number;
+  packs?: number;
   usePerDay?: number;
 }
 
@@ -83,7 +91,7 @@ function getTypicalQuantity(recent: Purchase[]): number | undefined {
   return median(recent.flatMap(purchase => (purchase.quantity ? [purchase.quantity] : [])));
 }
 
-/** Typical quantity x the latest price per unit */
+/** Typical quantity x the latest price for a quantity of 1 */
 function predictAmount(
   payment: RecurringPayment,
   recent: Purchase[],
@@ -94,6 +102,21 @@ function predictAmount(
     return (latestWithQuantity.amount / latestWithQuantity.quantity!) * typicalQuantity;
   }
   return median(recent.map(purchase => purchase.amount)) ?? payment.amount;
+}
+
+export function getPacks(purchase: Purchase): number {
+  return purchase.packs ?? 1;
+}
+
+/**
+ * The last purchase with the usual number of packs. An average would predict
+ * one and a half pack when you sometimes buy two.
+ */
+function getTypicalPurchase(recent: Purchase[]): Purchase | undefined {
+  const withQuantity = recent.filter(purchase => purchase.quantity);
+  const packs = withQuantity.map(getPacks).sort((a, b) => a - b);
+  const usualPacks = packs[Math.floor((packs.length - 1) / 2)];
+  return withQuantity.reverse().find(purchase => getPacks(purchase) === usualPacks);
 }
 
 function isIncludedInCount(purchase: Purchase, count: StockCount): boolean {
@@ -107,13 +130,13 @@ function getStockRunOutDay(
   usePerDay: number,
   sorted: Purchase[]
 ): number | undefined {
-  const { stockCount, packSize } = settings;
+  const { stockCount } = settings;
   let runOutDay = stockCount && toDayNumber(stockCount.date) + stockCount.remaining / usePerDay;
 
   sorted.forEach(purchase => {
     if (stockCount && isIncludedInCount(purchase, stockCount)) return;
     const day = toDayNumber(purchase.date);
-    const quantity = purchase.quantity ?? packSize ?? 0;
+    const quantity = purchase.quantity ?? 0;
     runOutDay = Math.max(runOutDay ?? day, day) + quantity / usePerDay;
   });
 
@@ -130,11 +153,12 @@ function forecastKnownUse(
   if (runOutDay === undefined) return null;
 
   const recent = sorted.slice(-RECENT_PURCHASES);
-  const typicalQuantity = getTypicalQuantity(recent) ?? settings.packSize;
+  const typical = getTypicalPurchase(recent);
   return {
     runOutDay,
-    daysPerPurchase: typicalQuantity && typicalQuantity / usePerDay,
-    amount: predictAmount(payment, recent, typicalQuantity),
+    daysPerPurchase: typical && typical.quantity! / usePerDay,
+    amount: typical?.amount ?? predictAmount(payment, recent),
+    packs: typical?.packs,
     usePerDay,
   };
 }
@@ -201,18 +225,18 @@ export function predictPurchasesUntil(
   purchases: Purchase[],
   endDate: string,
   now: Date = new Date()
-): { date: string; amount: number }[] {
+): PredictedPurchase[] {
   const forecast = getForecast(payment, purchases);
   if (!forecast) return [];
 
   const { leadDays } = payment.variable!;
   const endDay = toDayNumber(endDate);
-  const predicted: { date: string; amount: number }[] = [];
+  const predicted: PredictedPurchase[] = [];
 
   let runOutDay = forecast.runOutDay;
   let buyDay = Math.max(wholeDay(runOutDay) - leadDays, toDayNumber(toDateKey(now)));
   while (buyDay <= endDay) {
-    predicted.push({ date: fromDayNumber(buyDay), amount: forecast.amount });
+    predicted.push({ date: fromDayNumber(buyDay), amount: forecast.amount, packs: forecast.packs });
     if (!forecast.daysPerPurchase) break;
     runOutDay = Math.max(runOutDay, buyDay) + forecast.daysPerPurchase;
     buyDay = Math.max(wholeDay(runOutDay) - leadDays, buyDay + 1);

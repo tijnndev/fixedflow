@@ -65,7 +65,7 @@ test('a variable payment occurs on its purchases and on the predicted next ones'
     ...monthly(1),
     id: 'vitamins',
     frequency: 'variable',
-    variable: { unit: 'capsules', usePerDay: 1, packSize: 20, leadDays: 0 },
+    variable: { usePerDay: 1, leadDays: 0 },
   };
   const purchases: Purchase[] = [
     { id: '1', paymentId: 'vitamins', date: '2026-03-02', amount: 8, quantity: 20, createdAt: '' },

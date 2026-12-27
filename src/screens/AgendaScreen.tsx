@@ -277,7 +277,7 @@ export const AgendaScreen: React.FC = () => {
                   >
                     {day}
                   </Text>
-                  {hasPayments && (
+                  {dayTotal > 0 && (
                     <Text style={[
                       styles.dayAmount,
                       isSelected && styles.dayAmountSelected,

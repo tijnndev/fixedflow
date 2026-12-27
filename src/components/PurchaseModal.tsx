@@ -6,27 +6,20 @@ import { purchaseService } from '../services/purchases';
 import { useTheme, ThemeColors } from '../theme/ThemeContext';
 import { useI18n } from '../i18n';
 import { useCurrency } from '../hooks/useCurrency';
-import { isDateKey, toDateKey } from '../utils/dates';
 import { parseDecimal } from '../utils/input';
 import { sortPurchases } from '../utils/prediction';
-import { formatQuantity, formatShortDate } from '../utils/variableText';
+import { emptyPurchaseInput, parsePurchaseInput, toPurchaseInput } from '../utils/purchaseInput';
+import { describePurchase, formatShortDate } from '../utils/variableText';
 import { FormField } from './FormField';
 import { FormSheet } from './FormSheet';
+import { PurchaseFields } from './PurchaseFields';
 
 interface PurchaseModalProps {
   payment: RecurringPayment;
   purchases: Purchase[];
+  initialPurchase?: Purchase; // Opens with this purchase to correct it
   onClose: () => void;
   onChanged: () => void; // A purchase was added, changed or deleted
-}
-
-/** Whether the odometer reading fits between those of earlier and later purchases */
-function isOdometerInOrder(date: string, odometer: number, others: Purchase[]): boolean {
-  return others.every(other =>
-    !other.odometer
-    || other.date === date
-    || (other.date < date ? other.odometer < odometer : other.odometer > odometer)
-  );
 }
 
 /**
@@ -35,6 +28,7 @@ function isOdometerInOrder(date: string, odometer: number, others: Purchase[]): 
 export const PurchaseModal: React.FC<PurchaseModalProps> = ({
   payment,
   purchases,
+  initialPurchase,
   onClose,
   onChanged,
 }) => {
@@ -44,62 +38,54 @@ export const PurchaseModal: React.FC<PurchaseModalProps> = ({
   const styles = getStyles(colors);
 
   const settings = payment.variable;
-  const paymentPurchases = purchases.filter(purchase => purchase.paymentId === payment.id);
-  const defaultQuantity = settings?.packSize?.toString() ?? '';
+  const isUseKnown = settings?.usePerDay !== undefined;
+  const paymentPurchases = sortPurchases(
+    purchases.filter(purchase => purchase.paymentId === payment.id)
+  ).reverse();
+  // A bottle usually has the same size as the last one, while a fill-up differs
+  const newInput = emptyPurchaseInput(
+    isUseKnown && paymentPurchases[0] ? toPurchaseInput(paymentPurchases[0], true).quantity : ''
+  );
 
-  const [editing, setEditing] = useState<Purchase | null>(null);
-  const [date, setDate] = useState(toDateKey(new Date()));
-  const [amount, setAmount] = useState('');
-  const [quantity, setQuantity] = useState(defaultQuantity);
-  const [odometer, setOdometer] = useState('');
+  const [editing, setEditing] = useState<Purchase | null>(initialPurchase ?? null);
+  const [amount, setAmount] = useState(initialPurchase?.amount.toString() ?? '');
+  const [input, setInput] = useState(
+    initialPurchase ? toPurchaseInput(initialPurchase, isUseKnown) : newInput
+  );
 
   const fillForm = (purchase: Purchase | null) => {
     setEditing(purchase);
-    setDate(purchase?.date ?? toDateKey(new Date()));
     setAmount(purchase?.amount.toString() ?? '');
-    setQuantity(purchase ? purchase.quantity?.toString() ?? '' : defaultQuantity);
-    setOdometer(purchase?.odometer?.toString() ?? '');
+    setInput(purchase ? toPurchaseInput(purchase, isUseKnown) : newInput);
+  };
+
+  const stopEditing = () => {
+    if (initialPurchase) {
+      onClose();
+    } else {
+      fillForm(null);
+    }
   };
 
   const handleSave = async () => {
-    if (!settings) return;
-
-    if (!isDateKey(date.trim()) || date.trim() > toDateKey(new Date())) {
-      Alert.alert(t.validation.errorTitle, t.validation.dateInvalid);
-      return;
-    }
-
     const amountNum = parseDecimal(amount);
     if (!(amountNum > 0)) {
       Alert.alert(t.validation.errorTitle, t.validation.amountInvalid);
       return;
     }
 
-    // The stock can't be tracked without a quantity
-    const needsQuantity = settings.usePerDay !== undefined;
-    const quantityNum = quantity.trim() || needsQuantity ? parseDecimal(quantity) : undefined;
-    if (quantityNum !== undefined && !(quantityNum > 0)) {
-      Alert.alert(t.validation.errorTitle, t.validation.quantityInvalid);
-      return;
-    }
-
-    const odometerNum = odometer.trim() ? parseDecimal(odometer) : undefined;
     const others = paymentPurchases.filter(purchase => purchase.id !== editing?.id);
-    if (odometerNum !== undefined && !(odometerNum > 0 && isOdometerInOrder(date.trim(), odometerNum, others))) {
-      Alert.alert(t.validation.errorTitle, t.validation.odometerInvalid);
+    const details = parsePurchaseInput(input, { needsQuantity: isUseKnown, others, t });
+    if (typeof details === 'string') {
+      Alert.alert(t.validation.errorTitle, details);
       return;
     }
 
-    const values = {
-      date: date.trim(),
-      amount: amountNum,
-      quantity: quantityNum,
-      odometer: odometerNum,
-    };
+    const values = { ...details, amount: amountNum };
     try {
       if (editing) {
         await purchaseService.updatePurchase(editing.id, values);
-        fillForm(null);
+        stopEditing();
       } else {
         await purchaseService.addPurchase({ ...values, paymentId: payment.id });
         onClose();
@@ -131,41 +117,33 @@ export const PurchaseModal: React.FC<PurchaseModalProps> = ({
     ]);
   };
 
-  const renderHistoryItem = (purchase: Purchase) => {
-    const details = [
-      formatCurrency(purchase.amount),
-      purchase.quantity && `${formatQuantity(purchase.quantity, language)} ${settings?.unit}`,
-      purchase.odometer && `${formatQuantity(purchase.odometer, language)} km`,
-    ].filter(Boolean).join(' • ');
-
-    return (
-      <View key={purchase.id} style={styles.historyItem}>
-        <TouchableOpacity style={styles.historyText} onPress={() => fillForm(purchase)}>
-          <Text style={[styles.historyDate, editing?.id === purchase.id && styles.historyDateActive]}>
-            {formatShortDate(purchase.date, language, true)}
-          </Text>
-          <Text style={styles.historyDetails}>{details}</Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={styles.deleteButton}
-          onPress={() => handleDelete(purchase)}
-          accessibilityLabel={t.alert.deletePurchaseTitle}
-        >
-          <Ionicons name="trash-outline" size={20} color={colors.error} />
-        </TouchableOpacity>
-      </View>
-    );
-  };
+  const renderHistoryItem = (purchase: Purchase) => (
+    <View key={purchase.id} style={styles.historyItem}>
+      <TouchableOpacity style={styles.historyText} onPress={() => fillForm(purchase)}>
+        <Text style={[styles.historyDate, editing?.id === purchase.id && styles.historyDateActive]}>
+          {formatShortDate(purchase.date, language, true)}
+        </Text>
+        <Text style={styles.historyDetails}>{describePurchase(purchase, { t, language, formatCurrency })}</Text>
+      </TouchableOpacity>
+      <TouchableOpacity
+        style={styles.deleteButton}
+        onPress={() => handleDelete(purchase)}
+        accessibilityLabel={t.alert.deletePurchaseTitle}
+      >
+        <Ionicons name="trash-outline" size={20} color={colors.error} />
+      </TouchableOpacity>
+    </View>
+  );
 
   return (
     <FormSheet
       title={`${editing ? t.variable.editPurchaseTitle : t.variable.addPurchaseTitle}: ${payment.name}`}
-      onClose={editing ? () => fillForm(null) : onClose}
+      onClose={editing ? stopEditing : onClose}
       onSave={handleSave}
       footer={paymentPurchases.length > 0 && (
         <View style={styles.history}>
           <Text style={styles.historyTitle}>{t.variable.history}</Text>
-          {sortPurchases(paymentPurchases).reverse().map(renderHistoryItem)}
+          {paymentPurchases.map(renderHistoryItem)}
         </View>
       )}
     >
@@ -175,26 +153,15 @@ export const PurchaseModal: React.FC<PurchaseModalProps> = ({
         onChangeText={setAmount}
         placeholder={t.form.amountPlaceholder}
         keyboardType="decimal-pad"
+        helper={isUseKnown ? t.variable.totalAmountHelper : undefined}
       />
-      <FormField
-        label={`${t.variable.quantity} (${settings?.unit})${settings?.usePerDay ? ` ${t.form.required}` : ''}`}
-        value={quantity}
-        onChangeText={setQuantity}
-        keyboardType="decimal-pad"
-      />
-      {settings?.trackKm && (
-        <FormField
-          label={t.variable.odometer}
-          value={odometer}
-          onChangeText={setOdometer}
-          keyboardType="decimal-pad"
-        />
-      )}
-      <FormField
-        label={`${t.variable.date} ${t.form.required}`}
-        value={date}
-        onChangeText={setDate}
-        placeholder={t.form.startDatePlaceholder}
+      <PurchaseFields
+        input={input}
+        onChange={setInput}
+        amount={amount}
+        isUseKnown={isUseKnown}
+        usePerDay={settings?.usePerDay}
+        showOdometer={settings?.trackKm ?? false}
       />
     </FormSheet>
   );

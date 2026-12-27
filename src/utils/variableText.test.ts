@@ -5,7 +5,7 @@ import { nl } from '../i18n/nl';
 import { Purchase, RecurringPayment, VariableSettings } from '../types/payment';
 import { toDateKey } from './dates';
 import { parseDecimal } from './input';
-import { describeVariablePayment, fillTemplate } from './variableText';
+import { describePacks, describeQuantity, describeVariablePayment, fillTemplate } from './variableText';
 
 const english = { t: en, language: 'en' as const, formatCurrency: (amount: number) => `€${amount.toFixed(2)}` };
 const dutch = { ...english, t: nl, language: 'nl' as const };
@@ -18,7 +18,7 @@ function variable(settings: Partial<VariableSettings>): RecurringPayment {
     frequency: 'variable',
     dueDay: 1,
     startDate: '2026-01-01',
-    variable: { unit: 'L', leadDays: 0, ...settings },
+    variable: { leadDays: 0, ...settings },
     createdAt: '',
     updatedAt: '',
   };
@@ -38,7 +38,7 @@ test('says what is needed when there is no prediction yet', () => {
   assert.equal(details(variable({}), [daysAgo(3, {})]), en.variable.needOnePurchase);
   // Two purchases on one day don't tell how fast it's used
   assert.equal(details(variable({}), [daysAgo(3, {}), daysAgo(3, {})]), en.variable.needOnePurchase);
-  assert.equal(details(variable({ usePerDay: 1, packSize: 10 }), []), en.variable.needStock);
+  assert.equal(details(variable({ usePerDay: 1 }), []), en.variable.needStock);
 });
 
 test('describes stock, use and distance', () => {
@@ -51,8 +51,8 @@ test('describes stock, use and distance', () => {
   const { amount, details } = describeVariablePayment(fuel, purchases, dutch);
   assert.equal(amount, 79); // Typical 39.5 L at the latest price of 2.00
   assert.match(details[0], /^Nog 9 dagen • kopen rond \d+ \S+$/);
-  assert.equal(details[1], 'Ongeveer 2,7 L per dag');
-  assert.equal(details[2], '6,7 L/100 km • €0.12/km');
+  assert.equal(details[1], 'Ongeveer 2,7 per dag');
+  assert.equal(details[2], '6,7 per 100 km • €0.12/km');
 });
 
 test('templates keep currency symbols as they are', () => {
@@ -66,4 +66,15 @@ test('numbers can be typed with a comma or a dot', () => {
   for (const invalid of ['', '-1', '12 L', '1.234,50', 'abc']) {
     assert.ok(isNaN(parseDecimal(invalid)), invalid);
   }
+});
+
+test('describes several packs', () => {
+  const input = { quantity: '120', packs: 2, odometer: '', date: '2026-01-10' };
+  assert.equal(
+    describePacks(input, '35', 2, dutch),
+    '240 in totaal • €17.50 per verpakking • genoeg voor 120 dagen'
+  );
+  assert.equal(describePacks({ ...input, packs: 1 }, '18,50', 2, dutch), 'genoeg voor 60 dagen');
+  assert.equal(describePacks({ ...input, quantity: '' }, '', NaN, dutch), undefined);
+  assert.equal(describeQuantity(daysAgo(1, { quantity: 240, packs: 2 }), dutch), 'Hoeveelheid: 2 × 120');
 });

@@ -18,6 +18,7 @@ interface PaymentCardProps {
   amount?: number; // Shown instead of the amount of the payment
   isEstimate?: boolean;
   details?: string[]; // Shown instead of the frequency and due day
+  children?: React.ReactNode; // Shown below the details
   showActions?: boolean;
   status?: PaymentStatus;
   showStatusActions?: boolean;
@@ -36,6 +37,7 @@ export const PaymentCard: React.FC<PaymentCardProps> = ({
   amount = payment.amount,
   isEstimate = false,
   details,
+  children,
   showActions = true,
   status = 'pending',
   showStatusActions = false,
@@ -82,7 +84,10 @@ export const PaymentCard: React.FC<PaymentCardProps> = ({
               </View>
             )}
           </View>
-          <Text style={styles.amount}>{isEstimate && '~'}{formatCurrency(amount)}</Text>
+          {/* A variable payment without purchases has no amount yet */}
+          {amount > 0 && (
+            <Text style={styles.amount}>{isEstimate && '~'}{formatCurrency(amount)}</Text>
+          )}
         </View>
         
         <View style={styles.details}>
@@ -93,6 +98,8 @@ export const PaymentCard: React.FC<PaymentCardProps> = ({
             <Text style={styles.category}>{payment.category}</Text>
           )}
         </View>
+
+        {children}
 
         {(onAddPurchase || onCorrectStock) && (
           <View style={styles.statusActions}>

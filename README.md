@@ -115,12 +115,12 @@ npm test
 
 ### Adding a Variable Payment
 
-1. Add a payment and choose **Variable** as the frequency
-2. Enter the **unit** (e.g., L or capsules) and how the daily use is determined:
-   - **I know my daily use** (supplements): enter the use per day, the pack size, and what you have left now
+1. Add the product (e.g., Magnesium) and choose **Variable** as the frequency
+2. Choose how the daily use is determined:
+   - **I know my daily use** (supplements): enter the use per day
    - **Learn it from my purchases** (fuel): predicts from 2 purchases on, optionally with km
 3. Enter how many days before it runs out you want to buy again
-4. Tap **+ Purchase** on the card each time you buy. Tap a previous purchase there to correct it
+4. Tap **+ Purchase** on the card each time you buy, and enter the total amount, the quantity, the **number of packs** (supplements) and the **start date** (the day you filled up or started using it). Tap a purchase on the card to correct it
 5. Tap **Correct stock** if the real stock is different, e.g., after skipped days
 
 ### Managing Categories
@@ -184,7 +184,7 @@ FixedFlow uses a clear, predictable system for recurring payments:
 
 ### Variable Payments
 - Have no due day. The next purchase is predicted: days left = quantity / use per day
-- Known daily use: what's left over when you buy again is carried over
+- Known daily use: what's left over when you buy again is carried over. The expected amount is what you last paid for your usual number of packs
 - Learned daily use: based on the last 6 purchases, assuming you buy again at roughly the same level
 - Logged purchases count as paid. Predictions are marked with "~", and move to today when their date has passed
 
@@ -204,6 +204,9 @@ fixedflow/
 │   │   ├── formStyles.ts           # Styles shared by the forms
 │   │   ├── PaymentCard.tsx         # Payment item display with i18n
 │   │   ├── PaymentFormModal.tsx    # Add/edit payment form with validation
+│   │   ├── PurchaseFields.tsx      # Quantity, start date and odometer fields
+│   │   ├── Stepper.tsx             # Whole number with minus and plus buttons
+│   │   ├── PurchaseList.tsx        # Latest purchases on the card
 │   │   ├── PurchaseModal.tsx       # Log and correct purchases of variable payments
 │   │   └── StockModal.tsx          # Correct the stock of variable payments
 │   │
@@ -235,6 +238,7 @@ fixedflow/
 │       ├── prediction.ts           # Prediction for variable payments
 │       ├── variableText.ts         # Texts for variable payments
 │       ├── dates.ts                # Calendar date helpers
+│       ├── purchaseInput.ts        # Validation of an entered purchase
 │       └── input.ts                # Parsing of typed numbers
 │
 ├── assets/                          # App assets

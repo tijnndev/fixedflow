@@ -83,9 +83,6 @@ export const getFormStyles = (colors: ThemeColors) => StyleSheet.create({
     flexWrap: 'wrap',
     gap: 8,
   },
-  suggestions: {
-    marginTop: 8,
-  },
   switchRow: {
     flexDirection: 'row',
     alignItems: 'center',

@@ -14,9 +14,7 @@ export interface PaymentOccurrenceStatus {
  * like fuel or supplements.
  */
 export interface VariableSettings {
-  unit: string; // e.g. 'L' or 'capsules'
   usePerDay?: number; // Known daily use. When missing, it's learned from the purchases
-  packSize?: number; // Units in one pack, only for a known daily use
   leadDays: number; // How many days before running out to buy again
   trackKm?: boolean; // Ask for the odometer reading with each purchase
   stockCount?: StockCount; // Last manual count, only for a known daily use
@@ -31,7 +29,7 @@ export interface StockCount {
 export interface RecurringPayment {
   id: string;
   name: string;
-  amount: number; // For variable payments: the usual price, used until there are purchases
+  amount: number; // 0 for variable payments, where each purchase has its own amount
   frequency: Frequency;
   dueDay: number; // 1-31, not used for variable payments
   category?: string;
@@ -41,13 +39,17 @@ export interface RecurringPayment {
   updatedAt: string;
 }
 
+/** What's entered for a purchase */
+export type PurchaseData = Omit<Purchase, 'id' | 'paymentId' | 'createdAt'>;
+
 /** One purchase of a variable payment */
 export interface Purchase {
   id: string;
   paymentId: string;
-  date: string; // YYYY-MM-DD format
+  date: string; // YYYY-MM-DD format, the day you filled up or started using it
   amount: number;
-  quantity?: number; // In the unit of the payment
+  quantity?: number; // In total, e.g. liters or capsules
+  packs?: number; // How many packs the quantity is divided over, 1 when missing
   odometer?: number; // km
   createdAt: string;
 }
@@ -58,4 +60,5 @@ export interface PaymentOccurrence {
   amount: number;
   purchase?: Purchase; // Set when this is a logged purchase
   isPredicted?: boolean; // Set when the date and amount are an estimate
+  predictedPacks?: number; // How many packs the estimated amount is for
 }
