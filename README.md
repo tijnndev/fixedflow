@@ -26,6 +26,11 @@ FixedFlow is a clean, minimal mobile app designed to help you track and visualiz
   - Pull to refresh
   - Empty state with helpful prompts
 
+- **Variable Payments**: For things you use up and buy again, like fuel or supplements
+  - Log each purchase with the amount, quantity and optionally the odometer
+  - Predicts when you need to buy again and what it will cost
+  - Reminder the day before
+
 - **Agenda View**: Calendar-style monthly overview
   - Visualize payments on their due dates
   - Navigate between months with smooth transitions
@@ -86,6 +91,12 @@ FixedFlow is a clean, minimal mobile app designed to help you track and visualiz
    - Scan the QR code with Expo Go (Android) or Camera app (iOS)
    - Or press `a` for Android emulator, `i` for iOS simulator
 
+### Running the Tests
+
+```bash
+npm test
+```
+
 ## Usage
 
 ### Adding a Payment
@@ -95,12 +106,22 @@ FixedFlow is a clean, minimal mobile app designed to help you track and visualiz
 3. Fill in the details:
    - **Name**: e.g., "Netflix subscription"
    - **Amount**: in EUR (e.g., 15.99)
-   - **Frequency**: Monthly, Quarterly, or Yearly
+   - **Frequency**: Monthly, Quarterly, Yearly, 3 Months, or Variable
    - **Due Day**: Day of month (1-31)
    - **Start Date**: When this payment started (determines quarterly/yearly schedule)
    - **Category**: Choose from default or custom categories
 
 4. Tap **Save**
+
+### Adding a Variable Payment
+
+1. Add a payment and choose **Variable** as the frequency
+2. Enter the **unit** (e.g., L or capsules) and how the daily use is determined:
+   - **I know my daily use** (supplements): enter the use per day, the pack size, and what you have left now
+   - **Learn it from my purchases** (fuel): predicts from 2 purchases on, optionally with km
+3. Enter how many days before it runs out you want to buy again
+4. Tap **+ Purchase** on the card each time you buy. Tap a previous purchase there to correct it
+5. Tap **Correct stock** if the real stock is different, e.g., after skipped days
 
 ### Managing Categories
 
@@ -161,6 +182,12 @@ FixedFlow uses a clear, predictable system for recurring payments:
 - Occur once per year in the same month as the start date
 - Example: Start date Feb 15 → payment every year on Feb 15
 
+### Variable Payments
+- Have no due day. The next purchase is predicted: days left = quantity / use per day
+- Known daily use: what's left over when you buy again is carried over
+- Learned daily use: based on the last 6 purchases, assuming you buy again at roughly the same level
+- Logged purchases count as paid. Predictions are marked with "~", and move to today when their date has passed
+
 ### Edge Cases
 - If due day exceeds days in month (e.g., day 31 in February), the payment is scheduled for the last day of that month
 
@@ -172,8 +199,13 @@ fixedflow/
 ├── src/
 │   ├── components/                  # Reusable UI components
 │   │   ├── EmptyState.tsx          # Empty state placeholder with SVG icons
+│   │   ├── FormField.tsx           # Labelled text input
+│   │   ├── FormSheet.tsx           # Bottom sheet for short forms
+│   │   ├── formStyles.ts           # Styles shared by the forms
 │   │   ├── PaymentCard.tsx         # Payment item display with i18n
-│   │   └── PaymentFormModal.tsx    # Add/edit payment form with validation
+│   │   ├── PaymentFormModal.tsx    # Add/edit payment form with validation
+│   │   ├── PurchaseModal.tsx       # Log and correct purchases of variable payments
+│   │   └── StockModal.tsx          # Correct the stock of variable payments
 │   │
 │   ├── screens/                     # Main screens with safe area support
 │   │   ├── ListScreen.tsx          # List view with floating action button
@@ -182,6 +214,7 @@ fixedflow/
 │   │
 │   ├── services/                    # Business logic
 │   │   ├── storage.ts              # AsyncStorage operations for payments
+│   │   ├── purchases.ts            # AsyncStorage operations for purchases
 │   │   └── categories.ts           # Category management service
 │   │
 │   ├── theme/                       # Theme management
@@ -198,7 +231,11 @@ fixedflow/
 │   │   └── payment.ts              # Data models and interfaces
 │   │
 │   └── utils/                       # Helper functions
-│       └── recurrence.ts           # Recurrence calculation logic
+│       ├── recurrence.ts           # Recurrence calculation logic
+│       ├── prediction.ts           # Prediction for variable payments
+│       ├── variableText.ts         # Texts for variable payments
+│       ├── dates.ts                # Calendar date helpers
+│       └── input.ts                # Parsing of typed numbers
 │
 ├── assets/                          # App assets
 │   ├── icon.png                    # App icon (1024x1024)
