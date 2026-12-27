@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { RecurringPayment } from '../types/payment';
+import { Purchase, RecurringPayment } from '../types/payment';
 import { monthPeriodService } from '../services/monthPeriod';
-import { getPaymentOccurrencesInRange } from './recurrence';
+import { getPaymentOccurrencesForMonth, getPaymentOccurrencesInRange } from './recurrence';
 import { toDateKey } from './dates';
 
 const MARCH = 2;
@@ -22,7 +22,7 @@ function monthly(dueDay: number): RecurringPayment {
 
 function datesInPeriod(dueDays: number[], year: number, month: number, startDay: number): string[] {
   const { start, end } = monthPeriodService.getPeriodRange(year, month, startDay);
-  return getPaymentOccurrencesInRange(dueDays.map(monthly), start, end)
+  return getPaymentOccurrencesInRange(dueDays.map(monthly), start, end, [])
     .map(occurrence => toDateKey(occurrence.date))
     .sort();
 }
@@ -58,4 +58,34 @@ test('periods never overlap, also when a month is shorter than the start day', (
       assert.equal(toDateKey(dayAfterEnd), toDateKey(next.start));
     }
   }
+});
+
+test('a variable payment occurs on its purchases and on the predicted next ones', () => {
+  const vitamins: RecurringPayment = {
+    ...monthly(1),
+    id: 'vitamins',
+    frequency: 'variable',
+    variable: { unit: 'capsules', usePerDay: 1, packSize: 20, leadDays: 0 },
+  };
+  const purchases: Purchase[] = [
+    { id: '1', paymentId: 'vitamins', date: '2026-03-02', amount: 8, quantity: 20, createdAt: '' },
+    { id: '2', paymentId: 'other', date: '2026-03-03', amount: 99, createdAt: '' },
+  ];
+  const now = new Date(2026, MARCH, 10);
+
+  const inMonth = (month: number) =>
+    getPaymentOccurrencesForMonth([vitamins], 2026, month, purchases, now).map(occurrence => [
+      toDateKey(occurrence.date),
+      occurrence.amount,
+      occurrence.isPredicted ? 'predicted' : occurrence.purchase?.id,
+    ]);
+
+  assert.deepEqual(inMonth(MARCH), [
+    ['2026-03-02', 8, '1'],
+    ['2026-03-22', 8, 'predicted'],
+  ]);
+  assert.deepEqual(inMonth(MARCH + 1), [
+    ['2026-04-11', 8, 'predicted'],
+  ]);
+  assert.deepEqual(inMonth(MARCH - 1), []);
 });

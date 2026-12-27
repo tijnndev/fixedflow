@@ -1,5 +1,7 @@
-import { RecurringPayment, PaymentOccurrence } from '../types/payment';
+import { RecurringPayment, PaymentOccurrence, Purchase } from '../types/payment';
 import { currencyService } from '../services/currency';
+import { fromDateKey, toDateKey } from './dates';
+import { predictPurchasesUntil } from './prediction';
 
 /**
  * Recurrence Logic:
@@ -7,6 +9,7 @@ import { currencyService } from '../services/currency';
  * - Quarterly: Payment occurs on the specified day every 3 months, starting from startDate month
  * - Yearly: Payment occurs on the specified day once per year, in the same month as startDate
  * - Installments: Payment occurs for 3 consecutive months starting from startDate month
+ * - Variable: Has no fixed dates. Occurs on each logged purchase and on the predicted next ones (see prediction.ts)
  * 
  * startDate determines the reference point for quarterly, yearly, and installments payments.
  * For example:
@@ -17,7 +20,7 @@ import { currencyService } from '../services/currency';
  */
 
 /**
- * Check if a payment should occur in a given month
+ * Check if a payment with a fixed schedule should occur in a given month
  */
 export function shouldPaymentOccurInMonth(
   payment: RecurringPayment,
@@ -61,17 +64,56 @@ export function shouldPaymentOccurInMonth(
 }
 
 /**
+ * Get the logged and predicted purchases of a variable payment for a specific month
+ */
+function getVariableOccurrencesForMonth(
+  payment: RecurringPayment,
+  year: number,
+  month: number, // 0-indexed (0 = January)
+  purchases: Purchase[],
+  now: Date
+): PaymentOccurrence[] {
+  const firstDay = toDateKey(new Date(year, month, 1));
+  const lastDay = toDateKey(new Date(year, month + 1, 0));
+
+  const logged = purchases
+    .filter(purchase => purchase.paymentId === payment.id)
+    .filter(purchase => purchase.date >= firstDay && purchase.date <= lastDay)
+    .map(purchase => ({
+      payment,
+      date: fromDateKey(purchase.date),
+      amount: purchase.amount,
+      purchase,
+    }));
+
+  const predicted = predictPurchasesUntil(payment, purchases, lastDay, now)
+    .filter(prediction => prediction.date >= firstDay)
+    .map(prediction => ({
+      payment,
+      date: fromDateKey(prediction.date),
+      amount: prediction.amount,
+      isPredicted: true,
+    }));
+
+  return [...logged, ...predicted];
+}
+
+/**
  * Get all payment occurrences for a specific month
  */
 export function getPaymentOccurrencesForMonth(
   payments: RecurringPayment[],
   year: number,
-  month: number // 0-indexed (0 = January)
+  month: number, // 0-indexed (0 = January)
+  purchases: Purchase[],
+  now: Date = new Date()
 ): PaymentOccurrence[] {
   const occurrences: PaymentOccurrence[] = [];
 
   payments.forEach(payment => {
-    if (shouldPaymentOccurInMonth(payment, year, month)) {
+    if (payment.frequency === 'variable') {
+      occurrences.push(...getVariableOccurrencesForMonth(payment, year, month, purchases, now));
+    } else if (shouldPaymentOccurInMonth(payment, year, month)) {
       // Ensure the due day is valid for this month
       const daysInMonth = new Date(year, month + 1, 0).getDate();
       const actualDay = Math.min(payment.dueDay, daysInMonth);
@@ -94,14 +136,16 @@ export function getPaymentOccurrencesForMonth(
 export function getPaymentOccurrencesInRange(
   payments: RecurringPayment[],
   start: Date,
-  end: Date
+  end: Date,
+  purchases: Purchase[],
+  now: Date = new Date()
 ): PaymentOccurrence[] {
   const occurrences: PaymentOccurrence[] = [];
   let month = new Date(start.getFullYear(), start.getMonth(), 1);
 
   while (month <= end) {
     occurrences.push(
-      ...getPaymentOccurrencesForMonth(payments, month.getFullYear(), month.getMonth())
+      ...getPaymentOccurrencesForMonth(payments, month.getFullYear(), month.getMonth(), purchases, now)
         .filter(occurrence => occurrence.date >= start && occurrence.date <= end)
     );
     month = new Date(month.getFullYear(), month.getMonth() + 1, 1);
@@ -116,9 +160,10 @@ export function getPaymentOccurrencesInRange(
 export function getPaymentsByDay(
   payments: RecurringPayment[],
   year: number,
-  month: number
+  month: number,
+  purchases: Purchase[]
 ): Map<number, PaymentOccurrence[]> {
-  const occurrences = getPaymentOccurrencesForMonth(payments, year, month);
+  const occurrences = getPaymentOccurrencesForMonth(payments, year, month, purchases);
   const byDay = new Map<number, PaymentOccurrence[]>();
 
   occurrences.forEach(occurrence => {
@@ -138,9 +183,10 @@ export function getPaymentsByDay(
 export function calculateMonthlyTotal(
   payments: RecurringPayment[],
   year: number,
-  month: number
+  month: number,
+  purchases: Purchase[]
 ): number {
-  const occurrences = getPaymentOccurrencesForMonth(payments, year, month);
+  const occurrences = getPaymentOccurrencesForMonth(payments, year, month, purchases);
   return occurrences.reduce((sum, occurrence) => sum + occurrence.amount, 0);
 }
 

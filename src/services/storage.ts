@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { RecurringPayment } from '../types/payment';
 import { paymentStatusService } from './paymentStatus';
+import { purchaseService } from './purchases';
 
 const STORAGE_KEY = '@fixedflow_payments';
 
@@ -71,8 +72,9 @@ export const storageService = {
     const filtered = payments.filter(p => p.id !== id);
     await this.savePayments(filtered);
     
-    // Also delete associated payment statuses
+    // Also delete associated payment statuses and purchases
     await paymentStatusService.deletePaymentStatuses(id);
+    await purchaseService.deletePurchasesOfPayment(id);
   },
 
   /**

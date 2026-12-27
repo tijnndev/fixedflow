@@ -9,8 +9,9 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
-import { RecurringPayment, PaymentOccurrence, PaymentStatus } from '../types/payment';
+import { RecurringPayment, PaymentOccurrence, PaymentStatus, Purchase } from '../types/payment';
 import { storageService } from '../services/storage';
+import { purchaseService } from '../services/purchases';
 import {
   getPaymentsByDay,
   getPaymentOccurrencesInRange,
@@ -39,6 +40,7 @@ export const AgendaScreen: React.FC = () => {
   const { formatCurrency, reloadCurrency } = useCurrency();
   const styles = getStyles(colors, isDark);
   const [payments, setPayments] = useState<RecurringPayment[]>([]);
+  const [purchases, setPurchases] = useState<Purchase[]>([]);
   const [currentDate, setCurrentDate] = useState(new Date());
   const [selectedDay, setSelectedDay] = useState<number | null>(null);
   const [currencyVersion, setCurrencyVersion] = useState(0);
@@ -51,7 +53,9 @@ export const AgendaScreen: React.FC = () => {
   const loadPayments = async () => {
     try {
       const data = await storageService.getPayments();
+      const loggedPurchases = await purchaseService.getPurchases();
       setPayments(data);
+      setPurchases(loggedPurchases);
       
       // Load the month period start day
       const startDay = await monthPeriodService.getStartDay();
@@ -118,15 +122,15 @@ export const AgendaScreen: React.FC = () => {
     }, [])
   );
 
-  const paymentsByDay = getPaymentsByDay(payments, year, month);
-  const monthlyTotal = calculateMonthlyTotal(payments, year, month);
+  const paymentsByDay = getPaymentsByDay(payments, year, month, purchases);
+  const monthlyTotal = calculateMonthlyTotal(payments, year, month, purchases);
 
   // Month period range (e.g. 25th - 24th when start day is 25)
   const periodRange = monthPeriodService.getPeriodRange(year, month, monthStartDay);
 
   // Calculate subtotal of payments still pending (not paid/skipped) within the month period
   const pendingSubtotal = (() => {
-    const occurrences = getPaymentOccurrencesInRange(payments, periodRange.start, periodRange.end);
+    const occurrences = getPaymentOccurrencesInRange(payments, periodRange.start, periodRange.end, purchases);
     return occurrences.reduce((sum, occurrence) => {
       const statusKey = `${occurrence.payment.id}-${toDateKey(occurrence.date)}`;
       const status = paymentStatuses.get(statusKey) || 'pending';
