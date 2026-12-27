@@ -87,6 +87,29 @@ export function getPaymentOccurrencesForMonth(
 }
 
 /**
+ * Get all payment occurrences from start up to and including end.
+ * The range may span several calendar months (e.g. March 25 - April 24).
+ */
+export function getPaymentOccurrencesInRange(
+  payments: RecurringPayment[],
+  start: Date,
+  end: Date
+): PaymentOccurrence[] {
+  const occurrences: PaymentOccurrence[] = [];
+  let month = new Date(start.getFullYear(), start.getMonth(), 1);
+
+  while (month <= end) {
+    occurrences.push(
+      ...getPaymentOccurrencesForMonth(payments, month.getFullYear(), month.getMonth())
+        .filter(occurrence => occurrence.date >= start && occurrence.date <= end)
+    );
+    month = new Date(month.getFullYear(), month.getMonth() + 1, 1);
+  }
+
+  return occurrences;
+}
+
+/**
  * Get payment occurrences grouped by day for a specific month
  */
 export function getPaymentsByDay(

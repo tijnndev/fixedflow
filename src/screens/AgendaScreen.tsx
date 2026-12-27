@@ -13,12 +13,13 @@ import { RecurringPayment, PaymentOccurrence, PaymentStatus } from '../types/pay
 import { storageService } from '../services/storage';
 import {
   getPaymentsByDay,
-  getPaymentOccurrencesForMonth,
+  getPaymentOccurrencesInRange,
   calculateMonthlyTotal,
   calculateDailyTotal,
   getDaysInMonth,
   getMonthName,
 } from '../utils/recurrence';
+import { toDateKey } from '../utils/dates';
 import { PaymentCard } from '../components/PaymentCard';
 import { EmptyState } from '../components/EmptyState';
 import { useTheme } from '../theme/ThemeContext';
@@ -56,7 +57,7 @@ export const AgendaScreen: React.FC = () => {
       const startDay = await monthPeriodService.getStartDay();
       setMonthStartDay(startDay);
       
-      // Load payment statuses for selected month
+      // Load payment statuses
       await loadPaymentStatuses();
       
       // Schedule notifications for all payments
@@ -68,15 +69,11 @@ export const AgendaScreen: React.FC = () => {
 
   const loadPaymentStatuses = async () => {
     try {
+      // Load every status, not just this month's: the month period can run into the next month
       const statuses = new Map<string, PaymentStatus>();
-      const monthStatuses = await paymentStatusService.getMonthStatuses(year, month);
-      
-      // Convert to a format we can use
-      monthStatuses.forEach((statusList, date) => {
-        statusList.forEach(status => {
-          const key = `${status.paymentId}-${date}`;
-          statuses.set(key, status.status);
-        });
+      const allStatuses = await paymentStatusService.getAllStatuses();
+      allStatuses.forEach(status => {
+        statuses.set(`${status.paymentId}-${status.date}`, status.status);
       });
       
       setPaymentStatuses(statuses);
@@ -121,11 +118,6 @@ export const AgendaScreen: React.FC = () => {
     }, [])
   );
 
-  // Reload statuses when month changes
-  React.useEffect(() => {
-    loadPaymentStatuses();
-  }, [year, month]);
-
   const paymentsByDay = getPaymentsByDay(payments, year, month);
   const monthlyTotal = calculateMonthlyTotal(payments, year, month);
 
@@ -134,14 +126,9 @@ export const AgendaScreen: React.FC = () => {
 
   // Calculate subtotal of payments still pending (not paid/skipped) within the month period
   const pendingSubtotal = (() => {
-    const occurrences = getPaymentOccurrencesForMonth(payments, year, month);
+    const occurrences = getPaymentOccurrencesInRange(payments, periodRange.start, periodRange.end);
     return occurrences.reduce((sum, occurrence) => {
-      const date = occurrence.date;
-      if (date < periodRange.start || date > periodRange.end) {
-        return sum;
-      }
-      const dateKey = `${year}-${String(month + 1).padStart(2, '0')}-${String(occurrence.date.getDate()).padStart(2, '0')}`;
-      const statusKey = `${occurrence.payment.id}-${dateKey}`;
+      const statusKey = `${occurrence.payment.id}-${toDateKey(occurrence.date)}`;
       const status = paymentStatuses.get(statusKey) || 'pending';
       return status === 'pending' ? sum + occurrence.payment.amount : sum;
     }, 0);

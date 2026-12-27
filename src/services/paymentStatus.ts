@@ -99,34 +99,6 @@ class PaymentStatusService {
   }
 
   /**
-   * Get statuses for a specific month
-   */
-  async getMonthStatuses(
-    year: number,
-    month: number
-  ): Promise<Map<string, PaymentOccurrenceStatus[]>> {
-    try {
-      const statuses = await this.getAllStatuses();
-      const monthKey = `${year}-${String(month + 1).padStart(2, '0')}`;
-      
-      const monthStatuses = statuses.filter(s => s.date.startsWith(monthKey));
-      
-      // Group by date
-      const grouped = new Map<string, PaymentOccurrenceStatus[]>();
-      monthStatuses.forEach(status => {
-        const existing = grouped.get(status.date) || [];
-        existing.push(status);
-        grouped.set(status.date, existing);
-      });
-      
-      return grouped;
-    } catch (error) {
-      console.error('Error getting month statuses:', error);
-      return new Map();
-    }
-  }
-
-  /**
    * Clean up old statuses (older than 1 year)
    */
   async cleanupOldStatuses(): Promise<void> {

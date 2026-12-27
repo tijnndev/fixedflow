@@ -65,7 +65,7 @@ export const monthPeriodService = {
     const nextYear = Math.floor(nextMonth / 12) + year;
     const nextMonthIndex = nextMonth % 12;
     const daysInNextMonth = new Date(nextYear, nextMonthIndex + 1, 0).getDate();
-    const endDay = Math.min(startDay - 1, daysInNextMonth);
+    const endDay = Math.min(startDay, daysInNextMonth) - 1;
     const end = new Date(nextYear, nextMonthIndex, endDay);
 
     return { start, end };
